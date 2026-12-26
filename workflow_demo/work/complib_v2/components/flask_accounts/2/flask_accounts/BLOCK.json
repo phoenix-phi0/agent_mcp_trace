@@ -1,0 +1,110 @@
+{
+  "name": "flask_accounts",
+  "version": 2,
+  "guarantees": [
+    {
+      "id": "register",
+      "test_class": "TestRegister",
+      "title": "注册（API 与页面）",
+      "items": [
+        "POST <api_prefix>/register 成功 201 {id, username}，入库的 password_hash 不含明文口令",
+        "注册不登录：响应不发 cookie，随后 /api/me 仍 401，sessions 表为空",
+        "重名（不区分大小写）409 USERNAME_TAKEN，不新增行",
+        "用户名过短 / 含空格 / 过长、口令过短 / 过长、口令含孤立代理：400 VALIDATION，不落库",
+        "请求体不是 JSON、不是 JSON 对象、缺口令字段、口令不是字符串：400 VALIDATION",
+        "页面 GET /register 返回 200；POST /register 成功 302 到 /login 结尾的登录页，不发 cookie；失败重新渲染 register.html：重名 409 验证用户名回填、显示错误消息、口令不回显；口令过短 400 验证用户名回填；空表单只验证 400；以上整组请求后用户总数仍为 1",
+        "固定行为：页面注册成功不 flash（session 无 _flashes，跳转后 GET /login 无 flash 消息）"
+      ]
+    },
+    {
+      "id": "session",
+      "test_class": "TestSession",
+      "title": "登录、登出与会话 cookie",
+      "items": [
+        "POST <api_prefix>/login 成功 200 {user, expires_at}，expires_at = clock() + ACCOUNTS_SESSION_TTL，令牌只在 cookie 里（响应体不含）；之后带 cookie 的请求为已登录",
+        "会话 cookie 带 HttpOnly、Secure、SameSite=Lax、Path=/，Max-Age = ACCOUNTS_SESSION_TTL（默认值与配置值 60 均测）",
+        "用户名不存在与口令错：都是 401 INVALID_CREDENTIALS、消息相同、不发 cookie；已登录时登录失败，原会话保留且仍可用",
+        "会话到期由 clock 判断：TTL=60 时过 59 秒仍有效，过 60 秒（clock() 达到 expires_at）起 401 UNAUTHENTICATED",
+        "POST <api_prefix>/logout 删除会话行并清 cookie，200 {ok: true}；重放旧令牌 401；未登录 401 UNAUTHENTICATED",
+        "已登录再登录：令牌更换，且仅余一条会话（sessions 表只有一行）",
+        "页面 POST /login 成功 302 到 login_redirect（默认 /）并写 cookie；失败 401 重新渲染 login.html（用户名回填、显示错误消息），页面登录失败后客户端无会话 cookie；页面 POST /logout 删会话清 cookie 后 302 到 /login 结尾的登录页，未登录时也 302",
+        "固定行为：登录不支持 next 回跳，查询参数 next 与表单字段 next 都被忽略，Location 等于 login_redirect"
+      ]
+    },
+    {
+      "id": "identity",
+      "test_class": "TestIdentity",
+      "title": "身份加载器与钩子顺序",
+      "items": [
+        "匿名请求 g.user 与 g.session_token 均为 None；已登录时 g.user 与登录返回的 user 相同，g.session_token 为 cookie 令牌",
+        "无效令牌（伪造或无法识别）按匿名处理（g.user 为 None），不报错，访问 login_required_api 路由得 401；过期令牌在该组只保证按匿名处理（g.user 为 None）",
+        "钩子顺序 CSRF → 身份加载 → 视图：CSRF 拒绝时身份加载不执行（不取连接）；before_request 的第一个是 csrf_guard，最后一个是 load_user",
+        "项目路由用 flask_auth_cookie.login_required_api，未登录得 401，响应体 {\"error\": {\"code\": \"UNAUTHENTICATED\", \"message\": \"Authentication required\"}}，项目的 create_app_base 未登记 error_types 也如此",
+        "login_required_web 用于页面路由，未登录 302 到 /login 结尾的登录页",
+        "身份解析按时钟判断过期：时钟前进 TTL 后，同一令牌变为匿名",
+        "顶层 re-export：flask_accounts.login_required_api、login_required_web 与 flask_auth_cookie 同名对象是同一对象，且在 __all__ 中",
+        "挂接点：install_accounts 之后注册的 before_request，登录前 g.user 为 None，登录后为 {id, username}"
+      ]
+    },
+    {
+      "id": "pages",
+      "test_class": "TestPages",
+      "title": "默认页面模板、表单字段与上下文变量",
+      "items": [
+        "GET /login、/register 返回 200 的独立 HTML（以 <!doctype html> 开头；默认模板源码不含 extends / include），表单 method=post、action 指向本页路由、字段 username/password，用户名输入框默认空值",
+        "模板可用的上下文变量为 error（无错误时 None，失败时为错误消息）与 username（默认空串，失败时回填提交的用户名）",
+        "项目 templates/ 下同名 login.html / register.html 覆盖默认模板，并拿到上述 error / username",
+        "页面回显的用户名经 Jinja 转义（<script> 输出为 &lt;script&gt;）",
+        "用 GET 访问写路由：/api 下 /api/login 为 405 JSON（METHOD_NOT_ALLOWED），页面 /logout 为 405 HTML",
+        "固定行为：已登录访问 GET /login 仍 200 渲染登录表单，不跳转"
+      ]
+    },
+    {
+      "id": "install",
+      "test_class": "TestInstall",
+      "title": "install_accounts 参数、前缀与 vendoring 副本",
+      "items": [
+        "签名 install_accounts(app, *, get_conn, clock, api_prefix='/api', login_redirect='/')：除 app 外只能按关键字传（位置传参 TypeError），get_conn、clock 无默认值，没有其他参数；传 url_prefix 抛 TypeError 且 app 不变",
+        "参数错误抛异常：get_conn 不可调用、clock 不可调用、app 不是 Flask：TypeError；api_prefix 不在 /api 下或带尾斜杠、login_redirect 不是本站路径：ValueError；ACCOUNTS_SESSION_TTL 不是正整数（0、负数、布尔、字符串、浮点）：ValueError；参数错误时 app.extensions 里没有 flask_accounts",
+        "同一 app 重复安装 RuntimeError",
+        "app.extensions['flask_accounts'] 键集合恰为 {get_conn, clock, api_prefix, login_redirect, login_url}，login_url 为 /login，无 url_prefix 键",
+        "注册蓝图 accounts_api 与 accounts_web：api_prefix 下 POST register/login/logout，根路径下 GET/POST /register、/login 与 POST /logout；没有 GET /logout 与 GET /api/login 路由",
+        "api_prefix / login_redirect 生效，旧路径（/api/register）404；自定义 api_prefix 下错误仍走 JSON 信封",
+        "login_required_api 在非 /api/ 路径上未登录：401，页面渲染 error.html（含 UNAUTHENTICATED）",
+        "flask_accounts 的 __init__.py 与 testing.py 只 import flask、werkzeug、sys、functools 与同级块（from .. import auth_core, flask_auth_cookie, sqlite_store）",
+        "被测块位于 components/flask_accounts/2（路径含 flask_accounts/2，不含 flask_accounts/1）",
+        "五块作为另起名字的项目包 <包>/_lib 下的 vendoring 副本时，经 HTTP 跑通：API 注册→登录→业务写→登出→再写被 401；页面注册→登录→业务写→登出→被 401"
+      ]
+    },
+    {
+      "id": "fixtures",
+      "test_class": "TestFixtures",
+      "title": "testing.py 夹具 login_as",
+      "items": [
+        "login_as(client, username, password) 经真实路由注册（用户已存在时直接登录）再登录，返回登录的用户（含 username），cookie 留在 client 上；会话与用户各一行",
+        "口令错、用不带 Origin 的 raw_client、app 未装本块：抛 AssertionError",
+        "login_as 使用 install_accounts 设置的 api_prefix（测了 /api/v2）",
+        "testing.py 不 import pytest；do_login_as 可调用，login_as 在 __all__ 中"
+      ]
+    }
+  ],
+  "covered": [
+    "注册：输入校验、不区分大小写重名、口令加盐哈希、注册不自动登录、失败不落库、成功不 flash",
+    "登录：凭据错统一 401 消息、未知用户名防时序、令牌只存摘要、已登录再登录替换旧会话、不支持 next 回跳",
+    "登出：删除会话、清 cookie、旧令牌失效、未登录 API 登出 401",
+    "会话 cookie 属性（HttpOnly / Secure / SameSite / Path / Max-Age）与 TTL 边界（clock() >= expires_at 失效）",
+    "身份加载 g.user / g.session_token，CSRF → 身份加载 → 视图的顺序，安装后注册的钩子可见 g.user",
+    "login_required_api 未登录 401 UNAUTHENTICATED 信封、login_required_web 跳 /login（守卫本身的行为；包顶层 re-export；哪些项目路由挂了守卫仍归项目测）",
+    "注册 / 登录 / 登出页面与默认模板的渲染、表单字段、error/username 回填、同名模板覆盖、已登录访问 /login 仍渲染表单",
+    "install_accounts 的参数校验、api_prefix 路由、extensions 五键集合",
+    "testing.py 夹具 login_as 本身的行为"
+  ],
+  "not_for": [
+    "已登录访问 /login 要跳转",
+    "注册成功要 flash 提示",
+    "登录 next 回跳",
+    "非根路径挂载",
+    "非浏览器写客户端（CSRF 守卫是第一个钩子，写请求须带同源 Origin）",
+    "注册时选角色，或角色行须与用户行同事务写入"
+  ]
+}

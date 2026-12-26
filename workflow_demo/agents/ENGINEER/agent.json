@@ -1,0 +1,32 @@
+{
+  "model": "cli:claude/claude-sonnet-5-6",
+  "cost": 3,
+  "description": "中档工程师（sonnet）。一般的模块实现：几个函数、几种错误码、要读懂已有代码再配合着写；带探针和提交前的独立审查。",
+  "packages": [],
+  "skills": [
+    "skills/implementation.md"
+  ],
+  "effort": "medium",
+  "agentic": {
+    "cwd": "work/{project}",
+    "allowed_tools": [
+      "Read",
+      "Write",
+      "Edit",
+      "Glob",
+      "Grep",
+      "Bash(ls:*)",
+      "Bash(pip install:*)",
+      "Bash(python -m pip install:*)",
+      "Bash(python -m pytest:*)",
+      "Bash(pytest:*)",
+      "Bash(python -m unittest:*)",
+      "Bash(python -m py_compile:*)"
+    ],
+    "timeout": 2400,
+    "max_turns": 120,
+    "venv": true,
+    "mcp_tools": ["probe", "review", "cmd"]
+  },
+  "category": "实现"
+}

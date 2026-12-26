@@ -1,0 +1,19 @@
+{
+  "model": "cli:claude/claude-sonnet-5-6",
+  "cost": 5,
+  "description": "实验用架构师（sonnet，中思考强度）：和 ARCHITECT 完全相同（同模型、同 SOUL、同技能），只多一份 skills/method.md（按 Pahl/Beitz 改造的六步设计方法：要求表、守恒量与不变量、候选机制及成立前提、保证—前提相容核对、定结构、并发幂等试验场景）。用于对比这份方法的效果，换上用 roles={\"ARCHITECT\": \"ARCHITECT_PB\"}。",
+  "tools": [],
+  "packages": [],
+  "skills": [
+    "skills/method.md",
+    "skills/contract.md",
+    "skills/cost_assignment.md",
+    "skills/refactor.md",
+    "skills/architecture.md",
+    "skills/change.md"
+  ],
+  "max_tool_rounds": 3,
+  "timeout": 1800,
+  "effort": "medium",
+  "category": "架构"
+}

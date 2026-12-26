@@ -1,0 +1,6 @@
+实体 todo 待办事项
+  字段 title 文本 必填 标题
+  字段 done 布尔 默认0 是否完成
+  字段 user_id 整数 必填
+  字段 created_at 整数 必填
+结束

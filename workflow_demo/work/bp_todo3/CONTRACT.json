@@ -1,0 +1,723 @@
+{
+  "architecture": {
+    "summary": "在已装配的蓝图项目上只做三个专用件：JSON 列表按完成状态筛选（todo_filter）、服务端渲染的待办页面（todo_web）、端到端集成测试（integration_tests）。注册、登录、登出、JSON 增删改查、所有者隔离和建表由已有模块提供，不重做。",
+    "stack": "Python 3 + Flask 3 + 标准库 sqlite3（不用 ORM）+ Jinja2 模板 + pytest，不新增第三方依赖，不改 requirements.txt。启动入口沿用外壳的 create_app(db_path=None, secret=None)，环境变量为 DB_PATH、SECRET_KEY；测试用 test_client，不起真服务。全量测试命令：.venv/bin/python -m pytest -q（必须用 python -m 方式，保证项目包 py 优先于 site-packages 里的同名模块）。",
+    "layout": [
+      {
+        "path": "py/wiring.py",
+        "purpose": "专用件 P001 装配位（非锁定）；todo_filter、todo_web 只在 after_install(app) 里各追加自己的导入和一次安装调用（todo_filter 直接复用生成层筛选时不改此文件）"
+      },
+      {
+        "path": "py/hooks/",
+        "purpose": "专用件 P002 todo_filter 的归属目录（py/hooks/**），含它的模块测试"
+      },
+      {
+        "path": "py/web/",
+        "purpose": "专用件 P003 todo_web 的归属目录（py/web/**），含路由与模块测试"
+      },
+      {
+        "path": "templates/",
+        "purpose": "专用件 P003 的页面模板（项目根下的 templates/**），放在 templates/todo_web/ 子目录"
+      },
+      {
+        "path": "tests/test_integration.py",
+        "purpose": "专用件 P004 integration_tests 的端到端测试"
+      }
+    ],
+    "data_model": [
+      {
+        "name": "todo（生成层建表，只读参考）",
+        "fields": [
+          "title TEXT 必填",
+          "done 布尔 默认 0",
+          "所有者字段 由 owner_scope 组件维护",
+          "创建时间字段 由 stamp 组件维护",
+          "主键 由生成层定义（即接口里的 <key>）"
+        ],
+        "notes": "实体定义见 model.entity，应用启动时自动建表；实际列名以生成层代码为准。专用件不建表、不加列、不直接查库。"
+      },
+      {
+        "name": "账号表（accounts 组件建表，只读参考）",
+        "fields": [
+          "用户名 TEXT 唯一",
+          "密码 TEXT 只存加盐哈希"
+        ],
+        "notes": "由已有 accounts 模块管理；实际表名和列名以组件代码为准。专用件不读写，仅集成测试可只读检查无明文密码。"
+      }
+    ],
+    "modules": [
+      {
+        "name": "accounts",
+        "provides": [
+          {
+            "name": "register",
+            "signature": "POST /api/register"
+          },
+          {
+            "name": "login",
+            "signature": "POST /api/login"
+          },
+          {
+            "name": "logout",
+            "signature": "POST /api/logout"
+          },
+          {
+            "name": "register_page",
+            "signature": "GET|POST /register"
+          },
+          {
+            "name": "login_page",
+            "signature": "GET|POST /login"
+          },
+          {
+            "name": "logout_page",
+            "signature": "POST /logout"
+          }
+        ]
+      },
+      {
+        "name": "json_todo",
+        "provides": [
+          {
+            "name": "list",
+            "signature": "GET /api/todo"
+          },
+          {
+            "name": "one",
+            "signature": "GET /api/todo/<key>"
+          },
+          {
+            "name": "create",
+            "signature": "POST /api/todo"
+          },
+          {
+            "name": "update",
+            "signature": "PUT /api/todo/<key>"
+          },
+          {
+            "name": "delete",
+            "signature": "DELETE /api/todo/<key>"
+          }
+        ],
+        "uses": [
+          {
+            "ref": "accounts.login",
+            "signature": "POST /api/login"
+          }
+        ]
+      },
+      {
+        "name": "shell",
+        "provides": [
+          {
+            "behavior": "支持环境变量 DB_PATH、SECRET_KEY；优先级为显式参数>环境变量>默认值。只有参数为 None 才往下取（显式空串原样使用）；空字符串环境变量视为未设置。默认库 app.db；默认密钥随机（重启后会话失效，部署和多进程必须设 SECRET_KEY）。",
+            "name": "create_app",
+            "signature": "create_app(db_path=None, secret=None)"
+          },
+          {
+            "name": "init_db",
+            "signature": "init_db(conn)"
+          },
+          {
+            "name": "mount_components",
+            "signature": "mount_components(app)"
+          },
+          {
+            "name": "plug_components",
+            "signature": "plug_components(app)"
+          },
+          {
+            "name": "after_install",
+            "signature": "after_install(app)"
+          }
+        ],
+        "uses": [
+          {
+            "ref": "accounts.register",
+            "signature": "POST /api/register"
+          }
+        ]
+      },
+      {
+        "name": "todo_filter",
+        "title": "JSON 列表按完成状态筛选（P002）",
+        "responsibility": "只负责让 GET /api/todo 支持 ?done=0|1。先读生成层代码：若列表已有完全等效的 done 筛选（含非法值 400），直接复用，只补测试，不写包装；否则在 py/hooks 里包装已注册的列表视图并由 wiring.py 安装。不负责页面、其他接口、直接查库。",
+        "files": [
+          "py/hooks/__init__.py",
+          "py/hooks/todo_filter.py",
+          "py/hooks/test_todo_filter.py",
+          "py/wiring.py"
+        ],
+        "depends_on": [
+          "accounts",
+          "json_todo",
+          "shell"
+        ],
+        "provides": [
+          {
+            "name": "install_todo_filter",
+            "kind": "函数",
+            "signature": "install_todo_filter(app) -> None",
+            "behavior": "分两种情况。(a) 生成层已有与 list_filtered 完全等效的筛选：本函数定义为空操作，不在 wiring.py 中调用，不改 wiring.py。(b) 否则：在 app.url_map 中找到规则 /api/todo 且支持 GET 的 endpoint，用 functools.wraps 包装 app.view_functions[endpoint]；在 wiring.py 的 after_install(app) 里调用一次（此时实体路由已安装）。包装器先调用原视图，用 app.make_response 归一化返回值，状态码不是 200 时原样返回。",
+            "errors": [
+              "仅情况 (b)：找不到该 endpoint 时抛 RuntimeError，让启动失败，不静默跳过"
+            ]
+          },
+          {
+            "name": "list_filtered",
+            "kind": "HTTP接口",
+            "signature": "GET /api/todo?done=0|1",
+            "behavior": "需登录。不带 done 返回原响应（本人全部）；done=0 只返回未完成，done=1 只返回已完成（按 bool(item 的 done 值) 判断）。过滤后保持原响应的 JSON 结构、元素字段、顺序和响应头类型；原结构若含总数字段，同步为过滤后数量。",
+            "errors": [
+              "未登录：原视图的错误原样返回（即使 done 非法也先报未登录）",
+              "400：已登录且 done 出现但取值不是恰好一个 \"0\" 或 \"1\"（空串、true、2、重复参数都算），响应体沿用生成层现有 JSON 错误格式"
+            ]
+          }
+        ],
+        "uses": [
+          {
+            "ref": "shell.after_install",
+            "signature": "after_install(app)",
+            "behavior": "wiring.py 中的装配钩子，在实体路由安装后调用，用于接入扩展。",
+            "errors": []
+          },
+          {
+            "ref": "json_todo.list",
+            "signature": "GET /api/todo",
+            "behavior": "返回当前登录用户自己的待办列表；登录校验和所有者隔离由组件完成。响应结构以生成层代码为准。",
+            "errors": [
+              "未登录：现有的未登录错误响应"
+            ]
+          },
+          {
+            "ref": "json_todo.create",
+            "signature": "POST /api/todo",
+            "behavior": "为当前用户新增待办（测试造数据用）；请求字段 title、done。",
+            "errors": [
+              "未登录或字段非法：现有错误响应"
+            ]
+          },
+          {
+            "ref": "accounts.login",
+            "signature": "POST /api/login",
+            "behavior": "登录成功后用会话 cookie 保持身份（测试用）。",
+            "errors": [
+              "用户名或密码错误：现有错误响应"
+            ]
+          }
+        ],
+        "acceptance": [
+          ".venv/bin/python -m pytest -q py/hooks/test_todo_filter.py 全部通过",
+          ".venv/bin/python -m pytest -q 全部通过",
+          "需要包装时：只改动 py/hooks/** 和 py/wiring.py 中本模块的导入与调用行，wiring.py 原有内容保留",
+          "生成层已有完全等效筛选时：只改动 py/hooks/**（install_todo_filter 为空操作并补测试），py/wiring.py 不改动，结果中指出生成层实现筛选的文件与行号"
+        ],
+        "tests": [
+          "py/hooks/test_todo_filter.py：一条未完成、一条已完成时，不带参数返回两条，done=0、done=1 各只返回对应一条，响应结构与不带参数时一致",
+          "done=2、done=、done=true、done=0&done=1 均返回 400 且错误格式与现有接口一致",
+          "未登录访问 ?done=1 和 ?done=2 返回的状态码与未登录访问 /api/todo 相同",
+          "用户 B 用 done=0/1 看不到用户 A 的待办"
+        ]
+      },
+      {
+        "name": "todo_web",
+        "title": "服务端渲染的待办页面（P003）",
+        "responsibility": "只负责待办列表页和新增、改标题、标记/取消完成、删除四个表单动作，以及页面上的登出按钮。不重写注册、登录、登出页面；不直接查库、不 import _lib 私有实现来绕过校验；增删改查一律通过进程内调用已注册的 JSON 接口完成。",
+        "files": [
+          "py/web/__init__.py",
+          "py/web/todo.py",
+          "py/web/test_todo_web.py",
+          "templates/todo_web/list.html",
+          "py/wiring.py"
+        ],
+        "depends_on": [
+          "accounts",
+          "json_todo",
+          "shell",
+          "todo_filter"
+        ],
+        "provides": [
+          {
+            "name": "install_todo_web",
+            "kind": "函数",
+            "signature": "install_todo_web(app) -> None（由 py.web 包导出）",
+            "behavior": "注册名为 todo_web 的 Flask Blueprint，template_folder 指向项目根的 templates/（按 __file__ 计算绝对路径），在 wiring.py 的 after_install(app) 里调用。进程内调用 JSON 接口的固定做法：with app.app_context()（隔离 g 和数据库连接）内再 with app.test_request_context(path, method=..., json=..., base_url=request.host_url, headers={\"Cookie\": 原请求 Cookie})，执行 app.full_dispatch_request()，取状态码和 JSON；若现有防护还要求其他请求头，一并转发。",
+            "errors": []
+          },
+          {
+            "name": "list_page",
+            "kind": "页面",
+            "signature": "GET <L>?done=0|1（L = accounts 登录页登录成功后的跳转目标，先读账号组件 flask_accounts 源码确定）",
+            "behavior": "列出本人待办，含 全部/未完成/已完成 三个筛选链接、新增表单、每条的改标题表单、完成或取消完成按钮、删除按钮、POST /logout 的登出表单。标题经 Jinja 自动转义，不使用 |safe。",
+            "errors": [
+              "未登录：按现有网页守卫处理；没有现成守卫时 302 到 /login",
+              "done 取值非法：400（同 GET /api/todo）"
+            ]
+          },
+          {
+            "name": "create_form",
+            "kind": "页面",
+            "signature": "POST /todo 表单字段 title",
+            "behavior": "title 去首尾空白后调用 POST /api/todo，done 为假；成功 302 回 L。",
+            "errors": [
+              "未登录：同 list_page，且不写入",
+              "title 缺失或全空白：400，重新渲染列表页并显示错误提示，不写入",
+              "接口返回其他 4xx：以同状态码渲染列表页并显示错误"
+            ]
+          },
+          {
+            "name": "title_form",
+            "kind": "页面",
+            "signature": "POST /todo/<key>/title 表单字段 title",
+            "behavior": "先 GET /api/todo/<key> 确认存在且属于本人，再 PUT 修改标题，done 保持原值；PUT 支持部分更新时只发 title，否则连同读到的 done 一起发。成功 302 回 L。",
+            "errors": [
+              "未登录：同 list_page",
+              "404：待办不存在或属于他人",
+              "400：title 缺失或全空白，页面提示错误，不写入"
+            ]
+          },
+          {
+            "name": "done_form",
+            "kind": "页面",
+            "signature": "POST /todo/<key>/done 表单字段 done=0|1",
+            "behavior": "按 title_form 的读后写规则设置完成状态（1 完成，0 取消），标题不变；成功 302 回 L。",
+            "errors": [
+              "未登录：同 list_page",
+              "404：待办不存在或属于他人",
+              "400：done 不是 0 或 1，不写入"
+            ]
+          },
+          {
+            "name": "delete_form",
+            "kind": "页面",
+            "signature": "POST /todo/<key>/delete",
+            "behavior": "调用 DELETE /api/todo/<key>；成功 302 回 L。只接受 POST。",
+            "errors": [
+              "未登录：同 list_page",
+              "404：待办不存在、属于他人或已删除"
+            ]
+          }
+        ],
+        "uses": [
+          {
+            "ref": "shell.after_install",
+            "signature": "after_install(app)",
+            "behavior": "wiring.py 中的装配钩子，在实体路由安装后调用，用于注册页面路由并接入模板。",
+            "errors": []
+          },
+          {
+            "ref": "todo_filter.list_filtered",
+            "signature": "GET /api/todo?done=0|1",
+            "behavior": "需登录。不带 done 返回原响应（本人全部）；done=0 只返回未完成，done=1 只返回已完成（按 bool(item 的 done 值) 判断）。过滤后保持原响应的 JSON 结构、元素字段、顺序和响应头类型；原结构若含总数字段，同步为过滤后数量。",
+            "errors": [
+              "未登录：原视图的错误原样返回（即使 done 非法也先报未登录）",
+              "400：已登录且 done 出现但取值不是恰好一个 \"0\" 或 \"1\"（空串、true、2、重复参数都算），响应体沿用生成层现有 JSON 错误格式"
+            ]
+          },
+          {
+            "ref": "json_todo.one",
+            "signature": "GET /api/todo/<key>",
+            "behavior": "返回本人的一条待办。",
+            "errors": [
+              "未登录：现有错误响应",
+              "不存在或属于他人：预期 404"
+            ]
+          },
+          {
+            "ref": "json_todo.create",
+            "signature": "POST /api/todo",
+            "behavior": "JSON 请求体 title、done；为当前用户新增，创建时间由组件填写。",
+            "errors": [
+              "未登录或字段非法：现有错误响应"
+            ]
+          },
+          {
+            "ref": "json_todo.update",
+            "signature": "PUT /api/todo/<key>",
+            "behavior": "修改本人的一条待办；全量还是部分更新需读生成层确认。",
+            "errors": [
+              "未登录或字段非法：现有错误响应",
+              "不存在或属于他人：预期 404"
+            ]
+          },
+          {
+            "ref": "json_todo.delete",
+            "signature": "DELETE /api/todo/<key>",
+            "behavior": "删除本人的一条待办。",
+            "errors": [
+              "未登录：现有错误响应",
+              "不存在或属于他人：预期 404"
+            ]
+          },
+          {
+            "ref": "accounts.login",
+            "signature": "POST /api/login",
+            "behavior": "建立会话 cookie；页面与 JSON 接口共用同一会话。",
+            "errors": [
+              "用户名或密码错误：现有错误响应"
+            ]
+          },
+          {
+            "ref": "accounts.login_page",
+            "signature": "GET|POST /login",
+            "behavior": "现有登录页；成功后跳转到的目标即列表页路径 L。",
+            "errors": [
+              "凭据错误：现有页面提示"
+            ]
+          },
+          {
+            "ref": "accounts.register_page",
+            "signature": "GET|POST /register",
+            "behavior": "现有注册页。",
+            "errors": [
+              "输入非法或重名：现有页面提示"
+            ]
+          },
+          {
+            "ref": "accounts.logout_page",
+            "signature": "POST /logout",
+            "behavior": "登出并清除会话；表单沿用现有 CSRF 约定（如有）。",
+            "errors": []
+          }
+        ],
+        "acceptance": [
+          ".venv/bin/python -m pytest -q py/web/test_todo_web.py 全部通过",
+          ".venv/bin/python -m pytest -q 全部通过",
+          "经 /login 表单登录后跟随跳转得到 200 的待办列表页",
+          "只改动 py/web/**、templates/** 和 py/wiring.py 中本模块的导入与调用行，保留 todo_filter 的调用（如有）"
+        ],
+        "tests": [
+          "py/web/test_todo_web.py：登录后新增、改标题、标记完成、取消完成、删除，每步检查列表页内容，改标题不改变 done、改 done 不改变标题",
+          "done=0、done=1、无参数的页面内容正确；done=2 返回 400",
+          "空白标题的新增与修改返回 400 且数据不变；done_form 传 2 返回 400 且数据不变",
+          "未登录访问列表页和四个表单动作按守卫处理且数据不变",
+          "用户 B 看不到 A 的待办，对 A 的 key 改标题、改状态、删除均 404 且数据不变；不存在的 key 为 404",
+          "标题 <script> 在页面中被转义；页面含指向 /logout 的 POST 表单"
+        ]
+      },
+      {
+        "name": "integration_tests",
+        "title": "端到端集成测试（P004）",
+        "responsibility": "只写 tests/test_integration.py，按 integration 场景覆盖网页与 JSON 两条路径。不实现功能代码；发现缺陷时报告归属模块，蓝图层问题报蓝图缺陷。",
+        "files": [
+          "tests/test_integration.py"
+        ],
+        "depends_on": [
+          "accounts",
+          "json_todo",
+          "shell",
+          "todo_filter",
+          "todo_web"
+        ],
+        "provides": [],
+        "uses": [
+          {
+            "ref": "shell.create_app",
+            "signature": "create_app(db_path=None, secret=None)",
+            "behavior": "支持环境变量 DB_PATH、SECRET_KEY；优先级为显式参数>环境变量>默认值。只有参数为 None 才往下取（显式空串原样使用）；空字符串环境变量视为未设置。默认库 app.db；默认密钥随机（重启后会话失效，部署和多进程必须设 SECRET_KEY）。",
+            "errors": []
+          },
+          {
+            "ref": "accounts.register",
+            "signature": "POST /api/register",
+            "behavior": "注册账号，密码加盐哈希存储；请求字段以组件代码为准。",
+            "errors": [
+              "输入非法或重名：现有错误响应"
+            ]
+          },
+          {
+            "ref": "accounts.login",
+            "signature": "POST /api/login",
+            "behavior": "登录并建立会话 cookie。",
+            "errors": [
+              "用户名或密码错误：现有错误响应"
+            ]
+          },
+          {
+            "ref": "accounts.logout",
+            "signature": "POST /api/logout",
+            "behavior": "登出，之后该会话访问受保护接口被拒。",
+            "errors": [
+              "未登录：按现有行为"
+            ]
+          },
+          {
+            "ref": "accounts.register_page",
+            "signature": "GET|POST /register",
+            "behavior": "注册页面表单。",
+            "errors": [
+              "输入非法或重名：页面提示"
+            ]
+          },
+          {
+            "ref": "accounts.login_page",
+            "signature": "GET|POST /login",
+            "behavior": "登录页面表单，成功后跳转到待办列表页。",
+            "errors": [
+              "凭据错误：页面提示"
+            ]
+          },
+          {
+            "ref": "accounts.logout_page",
+            "signature": "POST /logout",
+            "behavior": "网页登出。",
+            "errors": []
+          },
+          {
+            "ref": "todo_filter.list_filtered",
+            "signature": "GET /api/todo?done=0|1",
+            "behavior": "需登录。不带 done 返回原响应（本人全部）；done=0 只返回未完成，done=1 只返回已完成（按 bool(item 的 done 值) 判断）。过滤后保持原响应的 JSON 结构、元素字段、顺序和响应头类型；原结构若含总数字段，同步为过滤后数量。",
+            "errors": [
+              "未登录：原视图的错误原样返回（即使 done 非法也先报未登录）",
+              "400：已登录且 done 出现但取值不是恰好一个 \"0\" 或 \"1\"（空串、true、2、重复参数都算），响应体沿用生成层现有 JSON 错误格式"
+            ]
+          },
+          {
+            "ref": "json_todo.one",
+            "signature": "GET /api/todo/<key>",
+            "behavior": "返回本人的一条待办。",
+            "errors": [
+              "未登录：现有错误",
+              "他人或不存在：预期 404"
+            ]
+          },
+          {
+            "ref": "json_todo.create",
+            "signature": "POST /api/todo",
+            "behavior": "新增本人待办，字段 title、done。",
+            "errors": [
+              "未登录或字段非法：现有错误"
+            ]
+          },
+          {
+            "ref": "json_todo.update",
+            "signature": "PUT /api/todo/<key>",
+            "behavior": "修改本人待办。",
+            "errors": [
+              "未登录：现有错误",
+              "他人或不存在：预期 404"
+            ]
+          },
+          {
+            "ref": "json_todo.delete",
+            "signature": "DELETE /api/todo/<key>",
+            "behavior": "删除本人待办。",
+            "errors": [
+              "未登录：现有错误",
+              "他人或不存在：预期 404"
+            ]
+          },
+          {
+            "ref": "todo_web.list_page",
+            "signature": "GET <L>?done=0|1（L = accounts 登录页登录成功后的跳转目标，先读账号组件 flask_accounts 源码确定）",
+            "behavior": "列出本人待办，含 全部/未完成/已完成 三个筛选链接、新增表单、每条的改标题表单、完成或取消完成按钮、删除按钮、POST /logout 的登出表单。标题经 Jinja 自动转义，不使用 |safe。",
+            "errors": [
+              "未登录：按现有网页守卫处理；没有现成守卫时 302 到 /login",
+              "done 取值非法：400（同 GET /api/todo）"
+            ]
+          },
+          {
+            "ref": "todo_web.create_form",
+            "signature": "POST /todo 表单字段 title",
+            "behavior": "title 去首尾空白后调用 POST /api/todo，done 为假；成功 302 回 L。",
+            "errors": [
+              "未登录：同 list_page，且不写入",
+              "title 缺失或全空白：400，重新渲染列表页并显示错误提示，不写入",
+              "接口返回其他 4xx：以同状态码渲染列表页并显示错误"
+            ]
+          },
+          {
+            "ref": "todo_web.title_form",
+            "signature": "POST /todo/<key>/title 表单字段 title",
+            "behavior": "先 GET /api/todo/<key> 确认存在且属于本人，再 PUT 修改标题，done 保持原值；PUT 支持部分更新时只发 title，否则连同读到的 done 一起发。成功 302 回 L。",
+            "errors": [
+              "未登录：同 list_page",
+              "404：待办不存在或属于他人",
+              "400：title 缺失或全空白，页面提示错误，不写入"
+            ]
+          },
+          {
+            "ref": "todo_web.done_form",
+            "signature": "POST /todo/<key>/done 表单字段 done=0|1",
+            "behavior": "按 title_form 的读后写规则设置完成状态（1 完成，0 取消），标题不变；成功 302 回 L。",
+            "errors": [
+              "未登录：同 list_page",
+              "404：待办不存在或属于他人",
+              "400：done 不是 0 或 1，不写入"
+            ]
+          },
+          {
+            "ref": "todo_web.delete_form",
+            "signature": "POST /todo/<key>/delete",
+            "behavior": "调用 DELETE /api/todo/<key>；成功 302 回 L。只接受 POST。",
+            "errors": [
+              "未登录：同 list_page",
+              "404：待办不存在、属于他人或已删除"
+            ]
+          }
+        ],
+        "acceptance": [
+          ".venv/bin/python -m pytest -q tests/test_integration.py 全部通过",
+          ".venv/bin/python -m pytest -q 全部通过",
+          "本模块只新增或修改 tests/test_integration.py；测试数据库都在 tmp_path 下，不起真服务"
+        ],
+        "tests": [
+          "tests/test_integration.py：JSON 全流程与网页全流程各一条（注册、登录、新增、改标题、标记完成、筛选、删除、登出）",
+          "双用户隔离（JSON 与网页）：看不到、改不了、删不掉对方待办",
+          "未登录和登出后访问被拒",
+          "库中各表各列均不含明文密码；两个同密码用户的存储哈希不同",
+          "monkeypatch 设置 DB_PATH、SECRET_KEY 后无参 create_app()：库文件建在该路径、app.secret_key 等于该值、表自动建好"
+        ]
+      }
+    ],
+    "integration": [
+      {
+        "name": "网页全流程",
+        "steps": [
+          "test_client 在 /register 表单注册，在 /login 表单登录并跟随跳转到列表页 L",
+          "新增两条待办，改其中一条标题，标记完成",
+          "访问 L?done=0、L?done=1、L",
+          "删除一条，POST /logout 后再访问 L"
+        ],
+        "expected": "各步内容与状态一致，筛选只显示对应状态；登出后访问 L 被网页守卫拒绝（默认 302 到 /login）。"
+      },
+      {
+        "name": "JSON 全流程",
+        "steps": [
+          "POST /api/register、POST /api/login",
+          "POST /api/todo 新增两条，PUT 改标题并标记一条完成",
+          "GET /api/todo、?done=0、?done=1、?done=x",
+          "DELETE 一条后 POST /api/logout，再 GET /api/todo"
+        ],
+        "expected": "增删改查成功，筛选正确，done=x 为 400；登出后返回现有未登录错误。"
+      },
+      {
+        "name": "两端数据一致与用户隔离",
+        "steps": [
+          "用户 A 经网页新增待办，A 经 GET /api/todo 能看到",
+          "用户 B 用另一个 client 查看网页和 JSON 列表",
+          "B 对 A 的 key 走 JSON 的 GET/PUT/DELETE 和网页的 title/done/delete 表单"
+        ],
+        "expected": "A 两端看到同一数据；B 看不到，所有操作 404，A 的数据不变。"
+      },
+      {
+        "name": "配置、建表与密码存储",
+        "steps": [
+          "设置环境变量 DB_PATH、SECRET_KEY 后无参调用 create_app()",
+          "用相同密码注册两个用户",
+          "只读打开该 sqlite 文件检查"
+        ],
+        "expected": "表在启动时已建在指定文件中；无任何明文密码，两个哈希不同。"
+      }
+    ],
+    "conventions": [
+      "蓝图已覆盖的功能（专用件不得重做或绕过）：注册/登录/登出（JSON 与网页，密码加盐哈希、cookie 会话）、登录校验、按所有者隔离、创建时间戳、todo 的 JSON 增删改查、启动时自动建表、DB_PATH/SECRET_KEY 配置。专用件只补 done 筛选、待办页面和集成测试。",
+      "已有模块 accounts provides：register POST /api/register；login POST /api/login；logout POST /api/logout；register_page GET|POST /register；login_page GET|POST /login；logout_page POST /logout。",
+      "已有模块 json_todo provides：list GET /api/todo；one GET /api/todo/<key>；create POST /api/todo；update PUT /api/todo/<key>；delete DELETE /api/todo/<key>（uses accounts.login）。",
+      "已有模块 shell provides：create_app(db_path=None, secret=None)；init_db(conn)；mount_components(app)；plug_components(app)；after_install(app)（uses accounts.register）。",
+      "锁定、禁止修改：py/__init__.py、py/app.py、py/db.py、py/mount.py、conftest.py、smoke.py、pytest.ini、生成层全部文件（含 install.py）、py/slots.py、model.entity、py/component_manifest.json、py/_lib/**、其他蓝图元数据和标准件。py/wiring.py 虽列在蓝图 shell_files 中，但首次装配后归专用件 P001，不属于锁定层。",
+      "专用件归属：P001 装配粘合 py/wiring.py；P002 todo_filter py/hooks/**；P003 todo_web py/web/** 与 templates/**；P004 integration_tests tests/test_integration.py。新文件（含测试）必须落在这些路径内；todo_filter、todo_web 对 wiring.py 只追加自己的导入和安装调用。",
+      "模块测试放在本模块归属目录（py/hooks/test_todo_filter.py、py/web/test_todo_web.py）；若 pytest.ini 的收集范围不含这些目录，按显式路径运行验收，不改 pytest.ini。",
+      "问题原因在锁定文件、生成层、实体定义或组件清单时，不绕开，在结果的 blueprint_defect 里报蓝图缺陷（写明文件、现象、需要的改动）。",
+      "架构审查范围：项目骨架与已有模块已由装配完成，测试命令已能跑通；审查只检查三个专用件及其与蓝图的配合，第一个模块不搭骨架。",
+      "错误：JSON 错误沿用生成层现有格式；网页错误用同语义状态码加页面提示。多错并存时顺序：未登录 → 记录不存在（含他人记录）→ 输入格式。",
+      "编码前先读实际代码确认导入方式（参照 smoke.py）、请求/响应字段、错误格式和登录跳转目标；本约定中的相关描述与代码不符时以装配代码为准并在结果中说明。配置只经 create_app 读取，专用件不另读环境变量；不记录密码和会话内容。"
+    ],
+    "risks": [
+      "架构阶段未看项目代码：响应结构、错误格式、网页守卫、登录跳转目标和 PUT 语义需工程师读码确认。",
+      "若列表接口带分页，事后过滤会使每页数量和总数不准，应报蓝图缺陷而不是绕过组件查库。",
+      "todo_web 靠进程内请求复用 JSON 接口；若现有 CSRF 或其他 before_request 防护使该调用被拒，且无法靠转发请求头解决，应停下报告，不得直接查库绕过。",
+      "PUT 若为全量更新，读后写在同一用户并发操作时可能覆盖另一字段的修改；规模小，可接受。",
+      "现有账号组件若没有 CSRF 防护，待办表单同样没有，只能依赖 cookie 的 SameSite 策略。",
+      "项目包名为 py，与 pytest 自带的顶层 py 模块同名；须用 .venv/bin/python -m pytest 运行。"
+    ],
+    "open_questions": [
+      "假设 L（登录成功跳转目标）尚无其他路由占用，且不与 POST /todo 等表单路由冲突；若被锁定层占用则报蓝图缺陷。",
+      "假设访问他人或不存在的待办时 JSON 接口返回 404；若现有行为不同，报蓝图缺陷。",
+      "需求未说明 JSON 接口是否拒绝空白标题：按沿用生成层校验处理，只在网页端额外拒绝全空白标题。",
+      "需求未要求 CSRF 防护：按沿用现有表单约定处理，现有没有则不新增；是否需要请人决定。",
+      "网页表单操作成功后回到不带筛选参数的列表页（不保留当前筛选），如需保留请指出。"
+    ]
+  },
+  "blueprint": {
+    "blueprint_rev_id": "M000012-3",
+    "parts": [
+      {
+        "name": "装配粘合",
+        "part_no": "P001",
+        "paths": [
+          "py/wiring.py"
+        ],
+        "slot_id": "wiring",
+        "spec": "挂载实体和组件"
+      },
+      {
+        "name": "todo_filter",
+        "part_no": "P002",
+        "paths": [
+          "py/hooks/**"
+        ],
+        "slot_id": "hooks",
+        "spec": "让 JSON 列表 GET /api/todo 支持按完成状态筛选：?done=0 只返回未完成，?done=1 只返回已完成，不带参数返回全部，其他值返回 400（错误响应沿用现有 JSON 错误格式）。先读生成层代码；若列表已支持等效筛选则直接复用，只补测试。否则在 wiring.py 的 after_install(app) 中包装已注册的列表视图：先调用原视图（保留登录校验与所有者隔离），仅当其返回 200 时按 done 过滤，未登录仍返回原有错误；不修改生成层、不绕过组件直接查库。"
+      },
+      {
+        "name": "todo_web",
+        "part_no": "P003",
+        "paths": [
+          "py/web/**",
+          "templates/**"
+        ],
+        "slot_id": "web",
+        "spec": "服务端渲染的待办页面（HTML 表单，无前端框架）：列出本人待办，可按全部/未完成/已完成筛选，可新增、修改标题、标记完成与取消完成、删除，并提供登出按钮（POST /logout）。注册、登录、登出页面复用 accounts，不重写；列表页路径与登录成功后的跳转目标一致（先读 flask_accounts 确认）。路由在 wiring.py 的 after_install(app) 注册，增删改查复用生成层与组件的校验、登录校验、所有者隔离和时间戳，不自行绕过；未登录访问按现有网页守卫处理，操作他人或不存在的待办返回 404，空标题不写入并提示错误；沿用现有 CSRF 等表单约定（如有）。"
+      },
+      {
+        "name": "integration_tests",
+        "part_no": "P004",
+        "paths": [
+          "tests/test_integration.py"
+        ],
+        "slot_id": "蓝图外新增",
+        "spec": "用 Flask test_client 写端到端测试（不起真服务）：网页与 JSON 两条路径各走注册、登录、新增、改标题、标记完成、按状态筛选、删除、登出；两个用户互相看不到、改不了、删不掉对方待办；未登录访问被拒；密码在库中不是明文；DB_PATH、SECRET_KEY 环境变量生效且启动时自动建表。不实现功能代码。"
+      }
+    ]
+  },
+  "lib": [
+    "sqlite_store@1",
+    "auth_core@1",
+    "flask_auth_cookie@1",
+    "flask_app@1",
+    "flask_accounts@2",
+    "stamp@2",
+    "owner_scope@2",
+    "login_required@1"
+  ],
+  "version": 1,
+  "source": "蓝图流程",
+  "updated": "2026-12-24 12:41:26",
+  "run": "workflow_demo/runs/20261224-120537-blueprint_workflow.json",
+  "contract_notes": [
+    {
+      "module": "integration_tests",
+      "decisions": [
+        {
+          "issue": "约定「多错并存时顺序：未登录 → 记录不存在（含他人记录）→ 输入格式」与生成层 PUT /api/todo/<key> 的实现顺序不一致（工程师指出 py/todo.py:332-334）；需裁定该约定是否约束生成层 JSON 接口。",
+          "verdict": "修改约定",
+          "detail": "该条改为：「多错并存顺序（未登录 → 记录不存在（含他人记录）→ 输入格式）只约束专用件自己实现的网页与过滤行为；生成层 JSON 接口（含 PUT /api/todo/<key>）以装配代码现有顺序为准」。生成层已锁定且 JSON CRUD 属蓝图已覆盖功能，这处差异不算蓝图缺陷，不报 blueprint_defect，不改代码也不在网页层绕改 JSON 接口。todo_web 的 title_form、done_form 仍先 GET 再校验和 PUT（他人或不存在的记录加非法输入 → 404）；集成测试对 JSON PUT 只分别断言单一错误（未登录被拒；合法请求体访问他人或不存在记录 → 404 且数据不变），不对「他人或不存在记录 + 非法请求体」的组合断言状态码。",
+          "affected_modules": [
+            "integration_tests",
+            "todo_web"
+          ]
+        }
+      ]
+    }
+  ],
+  "history": [
+    {
+      "at": "2026-12-24 12:41:26",
+      "source": "蓝图流程",
+      "summary": "整份写入",
+      "run": "workflow_demo/runs/20261224-120537-blueprint_workflow.json"
+    }
+  ],
+  "warnings": []
+}

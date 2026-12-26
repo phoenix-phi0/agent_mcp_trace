@@ -1,0 +1,40 @@
+{
+  "type": "object",
+  "description": "验收结论：逐条对照验收目标；需修改时 task 是工程师能直接照做的返工要求。",
+  "additionalProperties": false,
+  "required": ["decide", "summary", "checked", "not_verified"],
+  "properties": {
+    "decide": {"enum": ["通过", "需修改"]},
+    "summary": {"type": "string", "minLength": 1},
+    "checked": {
+      "type": "array", "minItems": 1,
+      "items": {
+        "type": "object", "additionalProperties": false,
+        "required": ["item", "result", "evidence"],
+        "properties": {
+          "item": {"type": "string", "minLength": 1},
+          "result": {"enum": ["满足", "不满足", "未验证"]},
+          "evidence": {"type": "string"}
+        }
+      }
+    },
+    "not_verified": {"type": "array", "items": {"type": "string"}},
+    "task": {"type": "string", "minLength": 1,
+             "description": "自包含的返工要求：修什么、期望行为、修完怎么证明。需修改时必填"},
+    "blueprint_defect": {
+      "type": "object",
+      "description": "蓝图缺陷，可选。只用于按蓝图装配的项目（项目根目录有 BLUEPRINT.json），别的项目不写这个字段。不满足的原因在锁定层、实体定义或组件清单，只改专用件解决不了时才写，decide 同时判需修改；写了就不再返工，流程退回蓝图设计并重新装配。专用件自己的错不要写",
+      "additionalProperties": false,
+      "required": ["cause", "entity", "files", "detail"],
+      "properties": {
+        "cause": {"enum": ["锁定层", "实体", "组件清单"], "description": "锁定层：BLUEPRINT.json 的 locked_files 或组件库 _lib 里的文件；实体：model.entity 的字段或约束；组件清单：该用的标准件没装或没接上"},
+        "entity": {"type": "string", "minLength": 1, "description": "涉及的实体名，和 model.entity 里写的一样；不止一个实体或和具体实体无关时写「全部」"},
+        "files": {"type": "array", "minItems": 1, "items": {"type": "string", "minLength": 1}, "description": "涉及的文件（相对项目目录）"},
+        "detail": {"type": "string", "minLength": 1, "description": "缺什么、错在哪、证据是什么，写到架构师能直接改蓝图设计"}
+      }
+    }
+  },
+  "if": {"properties": {"decide": {"const": "需修改"}}, "required": ["decide"]},
+  "then": {"required": ["task"]},
+  "else": {"not": {"required": ["blueprint_defect"]}}
+}

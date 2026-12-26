@@ -1,0 +1,803 @@
+{
+  "aliases": {
+    "auth_core@1": "M000002-1",
+    "flask_accounts@1": "M000005-1",
+    "flask_accounts@2": "M000006-1",
+    "flask_app@1": "M000004-1",
+    "flask_auth_cookie@1": "M000003-1",
+    "interval_rules@1": "M000010-1",
+    "login_required@1": "M000011-1",
+    "owner_scope@1": "M000007-1",
+    "owner_scope@2": "M000013-1",
+    "rename_fields@1": "M000009-1",
+    "sqlite_store@1": "M000001-1",
+    "stamp@1": "M000008-1",
+    "stamp@2": "M000014-1"
+  },
+  "masters": [
+    {
+      "attrs": {},
+      "category": null,
+      "master_id": "M000001",
+      "name": "sqlite_store",
+      "package_name": null,
+      "superseded_by": null,
+      "target_dir": null
+    },
+    {
+      "attrs": {},
+      "category": null,
+      "master_id": "M000002",
+      "name": "auth_core",
+      "package_name": null,
+      "superseded_by": null,
+      "target_dir": null
+    },
+    {
+      "attrs": {},
+      "category": null,
+      "master_id": "M000003",
+      "name": "flask_auth_cookie",
+      "package_name": null,
+      "superseded_by": null,
+      "target_dir": null
+    },
+    {
+      "attrs": {},
+      "category": null,
+      "master_id": "M000004",
+      "name": "flask_app",
+      "package_name": null,
+      "superseded_by": null,
+      "target_dir": null
+    },
+    {
+      "attrs": {},
+      "category": null,
+      "master_id": "M000005",
+      "name": "flask_accounts",
+      "package_name": null,
+      "superseded_by": "M000006",
+      "target_dir": null
+    },
+    {
+      "attrs": {},
+      "category": null,
+      "master_id": "M000006",
+      "name": "flask_accounts",
+      "package_name": null,
+      "superseded_by": null,
+      "target_dir": null
+    },
+    {
+      "attrs": {},
+      "category": null,
+      "master_id": "M000007",
+      "name": "owner_scope",
+      "package_name": null,
+      "superseded_by": "M000013",
+      "target_dir": null
+    },
+    {
+      "attrs": {},
+      "category": null,
+      "master_id": "M000008",
+      "name": "stamp",
+      "package_name": null,
+      "superseded_by": "M000014",
+      "target_dir": null
+    },
+    {
+      "attrs": {},
+      "category": null,
+      "master_id": "M000009",
+      "name": "rename_fields",
+      "package_name": null,
+      "superseded_by": null,
+      "target_dir": null
+    },
+    {
+      "attrs": {},
+      "category": null,
+      "master_id": "M000010",
+      "name": "interval_rules",
+      "package_name": null,
+      "superseded_by": null,
+      "target_dir": null
+    },
+    {
+      "attrs": {},
+      "category": null,
+      "master_id": "M000011",
+      "name": "login_required",
+      "package_name": null,
+      "superseded_by": null,
+      "target_dir": null
+    },
+    {
+      "attrs": {},
+      "category": "模块",
+      "creation_search_trace": {
+        "catalog_sha": "c58c4aad853b712f6aa913f13c893ee481394ef6279c26055cab139d6cc0f920",
+        "category": "模块",
+        "function_query": "蓝图 crud",
+        "hits": [],
+        "interface_query": null,
+        "model_sha": "1f030e889a40bc21f9e4c63cff32c590790198e939afce072134ddf55ef41cb6",
+        "preferred_status": "active",
+        "searched_at": "2026-12-23T05:14:18+00:00",
+        "state_sha": "aeb634af9dcbcae360df1c20ddb3a9f501bd8728746db6132fa9992f2aa34726",
+        "trace_id": "ba61ab219122411dae6b1d571d7925f6",
+        "trace_sha": "e1068fb5ff50852b4197e73caede0b9e929bfa5aafd4cf3eae8359800d94d961",
+        "unsuitable_reason": null
+      },
+      "master_id": "M000012",
+      "name": "crud",
+      "package_name": null,
+      "superseded_by": null,
+      "target_dir": null
+    },
+    {
+      "attrs": {},
+      "category": null,
+      "master_id": "M000013",
+      "name": "owner_scope",
+      "package_name": null,
+      "superseded_by": null,
+      "target_dir": null
+    },
+    {
+      "attrs": {},
+      "category": null,
+      "master_id": "M000014",
+      "name": "stamp",
+      "package_name": null,
+      "superseded_by": null,
+      "target_dir": null
+    }
+  ],
+  "migration_seq": 1,
+  "next_master_seq": 15,
+  "revisions": [
+    {
+      "attrs": {},
+      "author": null,
+      "entry_sha": "7296ff0b2ad08ff1f399cb421e6a744b70f40d044860bb4f8e62f86a39767659",
+      "has_code": true,
+      "legacy_part_id": "sqlite_store@1",
+      "links": [],
+      "master_id": "M000001",
+      "released_at": null,
+      "resolved_snapshot": {},
+      "return_reason": null,
+      "rev": 1,
+      "rev_id": "M000001-1",
+      "review_ecr_id": null,
+      "reviewed_by": null,
+      "state": "released"
+    },
+    {
+      "attrs": {},
+      "author": null,
+      "entry_sha": "c3871548699485dfd998bd29776068f83b70a1024cd7852db3f682b204630daf",
+      "has_code": true,
+      "legacy_part_id": "auth_core@1",
+      "links": [],
+      "master_id": "M000002",
+      "released_at": null,
+      "resolved_snapshot": {},
+      "return_reason": null,
+      "rev": 1,
+      "rev_id": "M000002-1",
+      "review_ecr_id": null,
+      "reviewed_by": null,
+      "state": "released"
+    },
+    {
+      "attrs": {},
+      "author": null,
+      "entry_sha": "a5226a7638474679f61724dc926f99038ab42448146dc1361ddabc3b792ae7c4",
+      "has_code": true,
+      "legacy_part_id": "flask_auth_cookie@1",
+      "links": [],
+      "master_id": "M000003",
+      "released_at": null,
+      "resolved_snapshot": {},
+      "return_reason": null,
+      "rev": 1,
+      "rev_id": "M000003-1",
+      "review_ecr_id": null,
+      "reviewed_by": null,
+      "state": "released"
+    },
+    {
+      "attrs": {},
+      "author": null,
+      "entry_sha": "fa25250e01e64d11e00ff49eb0a3ca578dfc0ab141b7d76f45a8eae19409af67",
+      "has_code": true,
+      "legacy_part_id": "flask_app@1",
+      "links": [
+        {
+          "alternates": [],
+          "attrs": {
+            "legacy_depends": "sqlite_store@1"
+          },
+          "child_master": "M000001",
+          "link_id": "L1",
+          "optional": false,
+          "position": "10",
+          "required_interface": []
+        }
+      ],
+      "master_id": "M000004",
+      "released_at": null,
+      "resolved_snapshot": {},
+      "return_reason": null,
+      "rev": 1,
+      "rev_id": "M000004-1",
+      "review_ecr_id": null,
+      "reviewed_by": null,
+      "state": "released"
+    },
+    {
+      "attrs": {},
+      "author": null,
+      "entry_sha": "716db1f51ddf0be2cb7d625d206fc62837c6fa3cb2a046538f6b378a599ee456",
+      "has_code": true,
+      "legacy_part_id": "flask_accounts@1",
+      "links": [
+        {
+          "alternates": [],
+          "attrs": {
+            "legacy_depends": "sqlite_store@1"
+          },
+          "child_master": "M000001",
+          "link_id": "L1",
+          "optional": false,
+          "position": "10",
+          "required_interface": []
+        },
+        {
+          "alternates": [],
+          "attrs": {
+            "legacy_depends": "auth_core@1"
+          },
+          "child_master": "M000002",
+          "link_id": "L2",
+          "optional": false,
+          "position": "20",
+          "required_interface": []
+        },
+        {
+          "alternates": [],
+          "attrs": {
+            "legacy_depends": "flask_auth_cookie@1"
+          },
+          "child_master": "M000003",
+          "link_id": "L3",
+          "optional": false,
+          "position": "30",
+          "required_interface": []
+        }
+      ],
+      "master_id": "M000005",
+      "released_at": null,
+      "resolved_snapshot": {},
+      "return_reason": null,
+      "rev": 1,
+      "rev_id": "M000005-1",
+      "review_ecr_id": null,
+      "reviewed_by": null,
+      "state": "released"
+    },
+    {
+      "attrs": {},
+      "author": null,
+      "entry_sha": "d1e50cec1216dd1577ddc26558ce2f8aafe89ffbc58da5e415eac4cfeb1706f9",
+      "has_code": true,
+      "legacy_part_id": "flask_accounts@2",
+      "links": [
+        {
+          "alternates": [],
+          "attrs": {
+            "legacy_depends": "sqlite_store@1"
+          },
+          "child_master": "M000001",
+          "link_id": "L1",
+          "optional": false,
+          "position": "10",
+          "required_interface": []
+        },
+        {
+          "alternates": [],
+          "attrs": {
+            "legacy_depends": "auth_core@1"
+          },
+          "child_master": "M000002",
+          "link_id": "L2",
+          "optional": false,
+          "position": "20",
+          "required_interface": []
+        },
+        {
+          "alternates": [],
+          "attrs": {
+            "legacy_depends": "flask_auth_cookie@1"
+          },
+          "child_master": "M000003",
+          "link_id": "L3",
+          "optional": false,
+          "position": "30",
+          "required_interface": []
+        },
+        {
+          "alternates": [],
+          "attrs": {
+            "legacy_depends": "flask_app@1"
+          },
+          "child_master": "M000004",
+          "link_id": "L4",
+          "optional": false,
+          "position": "40",
+          "required_interface": []
+        }
+      ],
+      "master_id": "M000006",
+      "released_at": null,
+      "resolved_snapshot": {},
+      "return_reason": null,
+      "rev": 1,
+      "rev_id": "M000006-1",
+      "review_ecr_id": null,
+      "reviewed_by": null,
+      "state": "released"
+    },
+    {
+      "attrs": {},
+      "author": null,
+      "entry_sha": "cff3423ca4c8076c0a7248ac5199ef6f64424c538d93da846ddce9e2112fe545",
+      "has_code": true,
+      "legacy_part_id": "owner_scope@1",
+      "links": [],
+      "master_id": "M000007",
+      "released_at": null,
+      "resolved_snapshot": {},
+      "return_reason": null,
+      "rev": 1,
+      "rev_id": "M000007-1",
+      "review_ecr_id": null,
+      "reviewed_by": null,
+      "state": "released"
+    },
+    {
+      "attrs": {},
+      "author": null,
+      "entry_sha": "bc44200f3eab715c76edd57005e6a10decf0ed8122feeca9e68a22322685a029",
+      "has_code": true,
+      "legacy_part_id": "stamp@1",
+      "links": [],
+      "master_id": "M000008",
+      "released_at": null,
+      "resolved_snapshot": {},
+      "return_reason": null,
+      "rev": 1,
+      "rev_id": "M000008-1",
+      "review_ecr_id": null,
+      "reviewed_by": null,
+      "state": "released"
+    },
+    {
+      "attrs": {},
+      "author": null,
+      "entry_sha": "500ff5c7a9f1a884d3d29278c7d7f4fb657b4656b33077465d44badd875e0704",
+      "has_code": true,
+      "legacy_part_id": "rename_fields@1",
+      "links": [],
+      "master_id": "M000009",
+      "released_at": null,
+      "resolved_snapshot": {},
+      "return_reason": null,
+      "rev": 1,
+      "rev_id": "M000009-1",
+      "review_ecr_id": null,
+      "reviewed_by": null,
+      "state": "released"
+    },
+    {
+      "attrs": {},
+      "author": null,
+      "entry_sha": "f115c573ab2b41613abdf0d9eeaa1fb1a2bccda74cbc32b5aadc433083f79f02",
+      "has_code": true,
+      "legacy_part_id": "interval_rules@1",
+      "links": [],
+      "master_id": "M000010",
+      "released_at": null,
+      "resolved_snapshot": {},
+      "return_reason": null,
+      "rev": 1,
+      "rev_id": "M000010-1",
+      "review_ecr_id": null,
+      "reviewed_by": null,
+      "state": "released"
+    },
+    {
+      "attrs": {},
+      "author": null,
+      "entry_sha": "e4d59929df639178e0c38443ecb019bb956f4a83b842ac2cf4d038246519551b",
+      "has_code": true,
+      "legacy_part_id": "login_required@1",
+      "links": [],
+      "master_id": "M000011",
+      "released_at": "2026-12-22T04:41:47+00:00",
+      "resolved_snapshot": {},
+      "return_reason": null,
+      "rev": 1,
+      "rev_id": "M000011-1",
+      "review_ecr_id": null,
+      "reviewed_by": null,
+      "state": "released"
+    },
+    {
+      "attrs": {
+        "generator_template_sha": "29b4d83b3440afe1a17439cb9fd0cfef4e2191f26b7ef7fe81d7497c50c07e02",
+        "shell_sha": "df605e96e073951328248354cd8766bb3270939672d5ab93257055f0908b3c4e",
+        "slots_api": 2
+      },
+      "author": "claude",
+      "entry_sha": null,
+      "has_code": false,
+      "legacy_part_id": null,
+      "links": [
+        {
+          "alternates": [],
+          "attrs": {},
+          "child_master": "M000001",
+          "link_id": "L1",
+          "optional": false,
+          "position": "sqlite_store@1",
+          "required_interface": []
+        },
+        {
+          "alternates": [],
+          "attrs": {},
+          "child_master": "M000002",
+          "link_id": "L2",
+          "optional": false,
+          "position": "auth_core@1",
+          "required_interface": []
+        },
+        {
+          "alternates": [],
+          "attrs": {},
+          "child_master": "M000003",
+          "link_id": "L3",
+          "optional": false,
+          "position": "flask_auth_cookie@1",
+          "required_interface": []
+        },
+        {
+          "alternates": [],
+          "attrs": {},
+          "child_master": "M000004",
+          "link_id": "L4",
+          "optional": false,
+          "position": "flask_app@1",
+          "required_interface": []
+        },
+        {
+          "alternates": [],
+          "attrs": {},
+          "child_master": "M000006",
+          "link_id": "L5",
+          "optional": false,
+          "position": "flask_accounts@2",
+          "required_interface": []
+        },
+        {
+          "alternates": [],
+          "attrs": {},
+          "child_master": "M000008",
+          "link_id": "L6",
+          "optional": false,
+          "position": "stamp@1",
+          "required_interface": []
+        },
+        {
+          "alternates": [],
+          "attrs": {},
+          "child_master": "M000007",
+          "link_id": "L7",
+          "optional": false,
+          "position": "owner_scope@1",
+          "required_interface": []
+        },
+        {
+          "alternates": [],
+          "attrs": {},
+          "child_master": "M000011",
+          "link_id": "L8",
+          "optional": false,
+          "position": "login_required@1",
+          "required_interface": []
+        }
+      ],
+      "master_id": "M000012",
+      "released_at": "2026-12-23T05:21:50+00:00",
+      "resolved_snapshot": {
+        "L1": "M000001-1",
+        "L2": "M000002-1",
+        "L3": "M000003-1",
+        "L4": "M000004-1",
+        "L4/L1": "M000001-1",
+        "L5": "M000006-1",
+        "L5/L1": "M000001-1",
+        "L5/L2": "M000002-1",
+        "L5/L3": "M000003-1",
+        "L5/L4": "M000004-1",
+        "L5/L4/L1": "M000001-1",
+        "L6": "M000008-1",
+        "L7": "M000007-1",
+        "L8": "M000011-1"
+      },
+      "return_reason": null,
+      "rev": 1,
+      "rev_id": "M000012-1",
+      "review_ecr_id": "ECR-2",
+      "reviewed_by": "ysc",
+      "state": "released"
+    },
+    {
+      "attrs": {
+        "generator_template_sha": "29b4d83b3440afe1a17439cb9fd0cfef4e2191f26b7ef7fe81d7497c50c07e02",
+        "shell_sha": "e415fb1bf07fea2d2ecd29c0ec82ce538f4dda61edf7a28d8def428ca689f49c",
+        "slots_api": 2
+      },
+      "author": "claude",
+      "entry_sha": null,
+      "has_code": false,
+      "legacy_part_id": null,
+      "links": [
+        {
+          "alternates": [],
+          "attrs": {},
+          "child_master": "M000001",
+          "link_id": "L1",
+          "optional": false,
+          "position": "sqlite_store@1",
+          "required_interface": []
+        },
+        {
+          "alternates": [],
+          "attrs": {},
+          "child_master": "M000002",
+          "link_id": "L2",
+          "optional": false,
+          "position": "auth_core@1",
+          "required_interface": []
+        },
+        {
+          "alternates": [],
+          "attrs": {},
+          "child_master": "M000003",
+          "link_id": "L3",
+          "optional": false,
+          "position": "flask_auth_cookie@1",
+          "required_interface": []
+        },
+        {
+          "alternates": [],
+          "attrs": {},
+          "child_master": "M000004",
+          "link_id": "L4",
+          "optional": false,
+          "position": "flask_app@1",
+          "required_interface": []
+        },
+        {
+          "alternates": [],
+          "attrs": {},
+          "child_master": "M000006",
+          "link_id": "L5",
+          "optional": false,
+          "position": "flask_accounts@2",
+          "required_interface": []
+        },
+        {
+          "alternates": [],
+          "attrs": {},
+          "child_master": "M000014",
+          "link_id": "L6",
+          "optional": false,
+          "position": "stamp@2",
+          "required_interface": []
+        },
+        {
+          "alternates": [],
+          "attrs": {},
+          "child_master": "M000013",
+          "link_id": "L7",
+          "optional": false,
+          "position": "owner_scope@2",
+          "required_interface": []
+        },
+        {
+          "alternates": [],
+          "attrs": {},
+          "child_master": "M000011",
+          "link_id": "L8",
+          "optional": false,
+          "position": "login_required@1",
+          "required_interface": []
+        }
+      ],
+      "master_id": "M000012",
+      "released_at": "2026-12-23T16:47:34+00:00",
+      "resolved_snapshot": {
+        "L1": "M000001-1",
+        "L2": "M000002-1",
+        "L3": "M000003-1",
+        "L4": "M000004-1",
+        "L4/L1": "M000001-1",
+        "L5": "M000006-1",
+        "L5/L1": "M000001-1",
+        "L5/L2": "M000002-1",
+        "L5/L3": "M000003-1",
+        "L5/L4": "M000004-1",
+        "L5/L4/L1": "M000001-1",
+        "L6": "M000014-1",
+        "L7": "M000013-1",
+        "L8": "M000011-1"
+      },
+      "return_reason": null,
+      "rev": 2,
+      "rev_id": "M000012-2",
+      "review_ecr_id": "ECR-9",
+      "reviewed_by": "ysc",
+      "state": "released"
+    },
+    {
+      "attrs": {
+        "generator_template_sha": "29b4d83b3440afe1a17439cb9fd0cfef4e2191f26b7ef7fe81d7497c50c07e02",
+        "shell_sha": "c37141cf90297a9feedc06deec9b5ea3e1f32c20c05fe217c1a93a9994a86c8b",
+        "slots_api": 2
+      },
+      "author": "claude",
+      "entry_sha": null,
+      "has_code": false,
+      "legacy_part_id": null,
+      "links": [
+        {
+          "alternates": [],
+          "attrs": {},
+          "child_master": "M000001",
+          "link_id": "L1",
+          "optional": false,
+          "position": "sqlite_store@1",
+          "required_interface": []
+        },
+        {
+          "alternates": [],
+          "attrs": {},
+          "child_master": "M000002",
+          "link_id": "L2",
+          "optional": false,
+          "position": "auth_core@1",
+          "required_interface": []
+        },
+        {
+          "alternates": [],
+          "attrs": {},
+          "child_master": "M000003",
+          "link_id": "L3",
+          "optional": false,
+          "position": "flask_auth_cookie@1",
+          "required_interface": []
+        },
+        {
+          "alternates": [],
+          "attrs": {},
+          "child_master": "M000004",
+          "link_id": "L4",
+          "optional": false,
+          "position": "flask_app@1",
+          "required_interface": []
+        },
+        {
+          "alternates": [],
+          "attrs": {},
+          "child_master": "M000006",
+          "link_id": "L5",
+          "optional": false,
+          "position": "flask_accounts@2",
+          "required_interface": []
+        },
+        {
+          "alternates": [],
+          "attrs": {},
+          "child_master": "M000014",
+          "link_id": "L6",
+          "optional": false,
+          "position": "stamp@2",
+          "required_interface": []
+        },
+        {
+          "alternates": [],
+          "attrs": {},
+          "child_master": "M000013",
+          "link_id": "L7",
+          "optional": false,
+          "position": "owner_scope@2",
+          "required_interface": []
+        },
+        {
+          "alternates": [],
+          "attrs": {},
+          "child_master": "M000011",
+          "link_id": "L8",
+          "optional": false,
+          "position": "login_required@1",
+          "required_interface": []
+        }
+      ],
+      "master_id": "M000012",
+      "released_at": "2026-12-24T04:05:14+00:00",
+      "resolved_snapshot": {
+        "L1": "M000001-1",
+        "L2": "M000002-1",
+        "L3": "M000003-1",
+        "L4": "M000004-1",
+        "L4/L1": "M000001-1",
+        "L5": "M000006-1",
+        "L5/L1": "M000001-1",
+        "L5/L2": "M000002-1",
+        "L5/L3": "M000003-1",
+        "L5/L4": "M000004-1",
+        "L5/L4/L1": "M000001-1",
+        "L6": "M000014-1",
+        "L7": "M000013-1",
+        "L8": "M000011-1"
+      },
+      "return_reason": null,
+      "rev": 3,
+      "rev_id": "M000012-3",
+      "review_ecr_id": "ECR-10",
+      "reviewed_by": "ysc",
+      "state": "released"
+    },
+    {
+      "attrs": {},
+      "author": null,
+      "entry_sha": "c57668bd5b650a3fcbecdc1ee0a14f7dfd1cf1da00fc1725fa61ef8c29195794",
+      "has_code": true,
+      "legacy_part_id": "owner_scope@2",
+      "links": [],
+      "master_id": "M000013",
+      "released_at": "2026-12-23T16:46:50+00:00",
+      "resolved_snapshot": {},
+      "return_reason": null,
+      "rev": 1,
+      "rev_id": "M000013-1",
+      "review_ecr_id": null,
+      "reviewed_by": null,
+      "state": "released"
+    },
+    {
+      "attrs": {},
+      "author": null,
+      "entry_sha": "2b1b035406e245e4f0f74dfe3981eb36414d6124c899004ad8943a2fc62566ed",
+      "has_code": true,
+      "legacy_part_id": "stamp@2",
+      "links": [],
+      "master_id": "M000014",
+      "released_at": "2026-12-23T16:46:51+00:00",
+      "resolved_snapshot": {},
+      "return_reason": null,
+      "rev": 1,
+      "rev_id": "M000014-1",
+      "review_ecr_id": null,
+      "reviewed_by": null,
+      "state": "released"
+    }
+  ],
+  "schema": 1
+}

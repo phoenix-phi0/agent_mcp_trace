@@ -1,0 +1,12 @@
+{
+  "model": "cli:claude/haiku",
+  "cost": 1,
+  "description": "空验收卡（haiku，无工具）：不读文件、不核对，直接按格式判通过。用来跳过某个验收节点（如 task_v6 的子目标验收：roles={\"子目标验收\": \"ACCEPT_PASS\"}）。",
+  "tools": [],
+  "packages": [],
+  "skills": [],
+  "max_tool_rounds": 1,
+  "timeout": 300,
+  "effort": "low",
+  "category": "验收"
+}

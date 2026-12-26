@@ -1,0 +1,402 @@
+# 通用「计划—调度—执行」编排流程 v6（取代旧的专用流程 v5 的骨架；v4 / v5 在跑的流程照旧，新运行用 v6）。
+# 流程里不写任何任务领域的东西，也不写任何具体的命令名、格式名：领域全部由入口脚本传进来
+#   （卡、检查命令名 check_cmd、各节点的格式名 *_fmt、记录目录、需求、预算、目录、project）。命令名、格式名都用变量写（引擎支持「指令 {变量}」「格式 {变量}」）。
+# 骨架：规划（planner，停下让人看）→ 循环 { 一级调度 / 二级调度 → 派活 / 问人 / 完成（二级还有 上报）} → 收尾（planner）→ 写报告（scribe）。
+# 两级调度（同 v5）：一级调度（dispatcher）派活，分简单 / 复杂；复杂的成为父任务 sub，交二级调度（subplanner）拆成子任务一件件派。
+#   二级调度派了 spend=是 的件，流程直接拦下、不执行，交回一级调度（done 记一条 拦下）；花钱只能一级调度派，command 不是拦下条件。
+# 派活不看任务类型，只看通用字段，每一种派活都落到一个执行节点：
+#   step.spend == 是 → 先停给 HUMAN 做花钱确认，不同意就收尾（记 executed=否）；
+#   机器人节点只用来执行花钱的那一件（花钱级命令只有流程机器人能跑，角色卡跑不了）；其余所有子任务一律交执行卡（卡自己挂着 cmd 工具，非花钱命令它自己调）：
+#   step.spend != 是 → 不论 step.command 有没有值，都交 step.agent 指定的卡，没指定交 executor（入口参数）；step.command / step.args 原样放进执行卡的参考文本 step，流程不自己跑；
+#   step.spend == 是 且同意后：step.commands（列表，每项 {command, args}）有值 → 机器人节点按顺序一项项跑：指令 {bc.command} {bc.args}，任一项状态失败就停在那一项、
+#     后面的不跑、记没过；只有单个 step.command 时照旧跑一条：指令 {cur.0.command} {cur.0.args}（命令名、参数都是调度给的；命令不在命令表、没有 workflow 权限或参数不合法，
+#     引擎报错并停在这一步，不会静默）；两者都没有 → 记「花钱步骤没有给出提交命令」、没过、立刻卡住裁决（不交执行卡，因为执行卡跑不了花钱命令）。
+#     命令需要的流程记录路径（花钱确认要核对人的同意）不由调度写：引擎在机器人跑命令时把当前运行记录路径当上下文给命令，命令表里标了取上下文的参数没给时自动用它。
+# 结果沿用引擎现有格式，不另造结构。角色卡执行的步骤要写说明：取它交的结果里的 summary 字段；
+#   机器人执行的步骤（只有花钱件）不要求说明：结果（状态、结果、exit_code、command、args、data、reason）原样记进记录，有 data.说明 就顺带记成 note，没有记「无」，不算错；
+#   机器人步骤的成败按结果的「状态」判（失败即没过，reason 一并记进问题，超时是 timeout）。
+# 执行后：没有执行结果 → 问题「没有执行结果」；角色卡的 summary 为空 → 「没有给出说明」，直接记没过，不做检查和验收，也不会算通过。
+#   再按 check_cmd 做执行后检查（为空或「无」不检查；抽查依据也用它），nx.verify == 是 或 step.spend == 是 时再独立验收（验收 / 升档验收 / 抽查依据，同 v5）。
+# 记录：每件子任务完成（含没过）后，流程把这件的记录（name、step 引擎步号、state、executed 是/否、executor 卡名或 cmd:命令名、note 说明、
+#   result 原样结果、check 检查、review 验收、blank 问题）用「写记录」写成 <records_dir>/<运行记录名>/<步号>.json，再存进 done（一级直接派的简单件）
+#   或 subdone（二级调度下的子任务，只进 subdone，不进一级 done）。记录里的 step 取引擎变量 _step（刚完成的那个节点的步号，等于记录文件名）。
+#   二级调度说「完成」或「上报」时交的结论（conclusion：说明、出处步号、出处文件）
+#   就是给一级调度的那一条：出处步号填 subdone 里子任务记录的 step；子目标验收用 subdone 核对，通过后流程把结论加验收意见原样记进 done，一个父任务一条。
+#   gaps 另记所有「没执行 / 没给说明（只针对角色卡步骤）」的步骤，给收尾和写报告用。
+# 刹车：出现 1 次「没有结果 / 角色卡没有说明」，或同一 step.name 连续 3 次没过，立刻交卡住裁决（senior），裁决定不了再问人；
+#   所有跳转上限 200（超了引擎报错停下）。问人：status 写完成就继续，写无法完成就收尾。
+# 格式约定（格式名由入口参数给：plan_fmt / next_fmt / step_fmt / spend_fmt / ledger_fmt / accept_fmt / note_fmt；格式文件放 workflow_demo/formats/，样例见本流程的测试里的 TASK_FORMATS）：
+#   next_fmt：action（派活 / 问人 / 完成 / 上报）、complexity（简单 / 复杂）、verify（是 / 否）、why、progress、question、
+#     step（name、type、detail、inputs、outputs、acceptance、agent、spend、estimate、command、args、commands）、
+#     conclusion（说明、出处步号、出处文件；二级调度的完成 / 上报必须带说明和出处）。
+#   step_fmt：status、summary（执行卡的说明，固定取这个字段）、outputs。spend_fmt：decide（同意 / 不同意）、note。
+# 循环里临时变量每轮开头清空。运行中途别改本文件；要改就另起新文件。
+清空 done
+清空 gaps
+清空 halt
+清空 rulings
+清空 fails
+清空 fixme
+清空 feedback
+清空 fins
+清空 sub
+清空 subfb
+清空 subfins
+清空 subdone
+存储 c_no 否
+存储 c_yes 是
+存储 c_nil 无
+规划
+    任务 需求：{content}。目录 work/{project}（当前目录，只读）：先读 README 和已有记录。按需求列这一轮的提纲：编号、需求摘要、假设，steps 写大致的步骤（后面由调度一件件派，可以按实际情况改）。预算：{budget}。只列，不执行
+    角色 {planner}
+    格式 {plan_fmt}
+    确认 之后
+    记录 plan
+标记:loop
+如果 halt.0 为空
+    清空 cur
+    清空 r
+    清空 note
+    清空 exed
+    清空 xname
+    清空 who
+    清空 blank
+    清空 sp
+    清空 post
+    清空 acc
+    清空 ev
+    清空 bad
+    清空 retry
+    清空 verdict
+    清空 tag
+    清空 sj
+    清空 fin
+    清空 ha
+    清空 over
+    清空 bot
+    清空 nocmd
+    清空 bfail
+    清空 lastcmd
+    清空 rlist
+    清空 rec
+    清空 pn
+    清空 pacc
+    清空 cb
+    清空 nx
+    如果 sub.0 为空
+        存储 pn 无
+        调度
+            任务 你是 {plan.id} 的一级调度。需求原文：{content}。预算：{budget}。参考文本 plan 是提纲（可偏离），rulings 是已定的口径（以它为准），done 是已做各件的记录（按先后；state 是 通过 / 没过 / 未执行 / 完成 / 上报 / 拦下，executed 是 / 否表示有没有真执行，note 是说明，没过的原因看 check、review、blank；父任务只有一条，conclusion 是二级调度的结论、review 是子目标验收意见），feedback 是整体验收没过时的意见。决定下一件：派活就给一个 step 并判断复杂度 complexity（简单 = 一次做完；复杂 = 交二级调度拆，写清目标和整段的完成标准）。除花钱的那件，所有活都交给执行卡（agent 指定的卡，agent 不写就交默认执行卡；执行卡自己有 cmd 工具，非花钱的命令它自己调），不用写 command；花钱的那件要写 spend=是（执行前会先问人，只能是简单、由你亲自派），并在 step.commands 按顺序写提交要跑的命令（每项 command、args，只能是命令表里放行流程的命令；单条也可以写 step.command / step.args），人同意后由机器人按顺序执行、某一项失败就停下，不写命令的花钱件会被判没过并卡住；要独立验收的 verify 写是。上一件 executed=否或没有说明，先弄清为什么再派，不要原样重派。需求已经答完就写完成和结论；要人拍板才问人。执行的人看不到 done：要用前面的产出就在 step.inputs / detail 里写明文件。没过的改了再做时用同一个 name。目录 work/{project}，只读；不写凭证
+            角色 {dispatcher}
+            文本 plan rulings done feedback
+            格式 {next_fmt}
+            记录 nx
+    如果 sub.0 不为空
+        存储 pn sub.0.name
+        二级调度
+            任务 你是 {plan.id} 的二级调度。父任务是参考文本 parent（目标在 detail，完成标准：{sub.0.acceptance}），一级调度为什么派它见 why。需求原文：{content}。预算：{budget}。把父任务拆成子任务一件件派：每次派一件（step，字段同一级），看 done（这个父任务下已做的子任务记录，state 是 通过 / 没过，executed 是 / 否，没过的原因看 check、review、blank）里上一件的结果再决定下一件；执行的人看不到 done，要用前面的产出就在 step.inputs / detail 里写明文件，没过的改了再做时用同一个 name。要花钱（spend=是）的件不归你派，派了流程会直接拦下交回一级调度（非花钱的命令件照常交执行卡，command / args 放进 step 给卡参考，不用 command 也行）；做不了、要越权、或者要人拍板，就写上报并在 why 写清原因。父任务的完成标准都满足了就写完成。写完成或上报时必须交 conclusion：说明（做了什么、结果怎样）、出处步号（填 done 里那条子任务记录的 step 字段，可多个）、出处文件（相对目录），缺了流程会打回；完成会有独立验收按完成标准判，没过的意见在 parent_feedback。rulings 是已定的口径（以它为准）。目录 work/{project}，只读；不写凭证
+            角色 {subplanner}
+            文本 plan rulings done=subdone parent=sub.0 why=sub.1 parent_feedback=subfb
+            格式 {next_fmt}
+            记录 nx
+    # ---- 二级调度的完成 / 上报：结论必须带说明和出处 ----
+    如果 sub.0 不为空 且 (nx.action == 完成 或 nx.action == 上报)
+        如果 nx.conclusion.说明 为空
+            存储 cb 结论缺少说明
+        如果 nx.conclusion.出处步号 为空 且 nx.conclusion.出处文件 为空
+            存储 cb 结论缺少出处（出处步号、出处文件都没有）
+        如果 cb.0 不为空
+            存储 subfb cb.0
+            存储 subfins cb.0
+            如果 subfins.2 不为空
+                存储 tag 上报
+                存储 rec name=sub.0.name state=tag.0 executed=c_no.0 executor=c_nil.0 blank=cb.0 conclusion=nx[why,conclusion]
+                写记录 {records_dir} rec
+                存储 gaps name=sub.0.name parent=pn.0 executed=c_no.0 blank=cb
+                存储 done rec.0
+                清空 sub
+                清空 subfb
+                清空 subfins
+                清空 subdone
+            跳转 loop 最大 200
+    如果 nx.action == 上报 且 sub.0 不为空
+        存储 tag 上报
+        存储 rec name=sub.0.name state=tag.0 executed=c_no.0 executor=c_nil.0 conclusion=nx[why,progress,conclusion]
+        写记录 {records_dir} rec
+        存储 done rec.0
+        清空 sub
+        清空 subfb
+        清空 subfins
+        清空 subdone
+        跳转 loop 最大 200
+    # ---- 一级调度派复杂件：成为父任务交二级调度（没有花钱的才能拆；花钱的就当简单件直接执行）----
+    如果 nx.action == 派活 且 nx.complexity == 复杂 且 sub.0 为空 且 nx.step.spend != 是
+        存储 sub nx.step
+        存储 sub nx.why
+        清空 subdone
+        清空 subfb
+        清空 subfins
+        跳转 loop 最大 200
+    # ---- 问人（一级调度写了上报也当问人，没有别的出口）----
+    如果 nx.action == 问人 或 (nx.action == 上报 且 sub.0 为空)
+        问人
+            任务 {plan.id} 的调度要人拍板：{nx.question}。参考文本 next 是调度的判断，done 是已做的步骤。按这一步的格式交：status 写完成就接着做（决定写进 summary，会记进已定口径），写无法完成就到此停下、直接收尾
+            角色 HUMAN
+            文本 plan_id=plan.id rulings done next=nx[why,progress,question,conclusion]
+            格式 {step_fmt}
+            记录 ha
+        存储 rulings asked=nx[question] human=ha[status,summary]
+        如果 ha.status != 完成
+            存储 halt step=nx[question] why=ha.summary
+    # ---- 派活：每一种都落到一个执行节点 ----
+    如果 nx.action == 派活
+        存储 cur nx.step
+        如果 sub.0 不为空 且 cur.0.spend == 是
+            存储 tag 拦下
+            存储 blank 二级调度越权已拦下：花钱（spend=是）只能由一级调度派；这件没执行、没进花钱确认，交回一级调度
+            存储 rec name=sub.0.name state=tag.0 executed=c_no.0 executor=c_nil.0 refused=cur.0[name,command,spend] blank=blank.0
+            写记录 {records_dir} rec
+            存储 gaps name=cur.0.name parent=pn.0 executed=c_no.0 blank=blank
+            存储 done rec.0
+            清空 sub
+            清空 subfb
+            清空 subfins
+            清空 subdone
+            跳转 loop 最大 200
+        如果 cur.0.spend == 是
+            花钱确认
+                任务 {plan.id} 的这一步要花钱，执行前要人确认：「{cur.0.name}」。预算：{budget}。参考文本 step 是这一步。同意就执行；不同意这一步不做，直接收尾
+                角色 HUMAN
+                文本 plan_id=plan.id step=cur.0
+                格式 {spend_fmt}
+                记录 sp
+            存储 rulings step=cur.0.name spend=sp
+            如果 sp.decide == 不同意
+                存储 halt step=cur.0.name why=sp.note
+                存储 tag 未执行
+                存储 exed 否
+                存储 xname 无
+                存储 note 人没有同意花钱，这件没有执行
+                存储 blank 没有执行：人不同意花钱
+                存储 rec name=cur.0.name state=tag.0 executed=exed.0 executor=xname.0 note=note.0 spend=sp[decide,note] blank=blank.0
+                写记录 {records_dir} rec
+                存储 gaps name=cur.0.name parent=pn.0 executed=c_no.0 blank=blank
+                存储 done rec.0
+        如果 halt.0 为空
+            如果 fixme.0 不为空 且 cur.0.name == fixme.0.name
+                存储 retry fixme.0
+            如果 cur.0.agent 不为空
+                存储 who cur.0.agent
+            如果 cur.0.agent 为空
+                存储 who executor
+            # ---- 机器人只执行花钱件（已过花钱确认）：有 command 走机器人，没 command 记没过；其余都交执行卡 ----
+            如果 cur.0.spend == 是 且 cur.0.command 不为空
+                存储 bot 是
+            如果 cur.0.spend == 是 且 cur.0.commands.0 不为空
+                存储 bot 是
+            如果 cur.0.spend == 是 且 bot.0 为空
+                存储 nocmd 是
+            如果 bot.0 不为空 且 cur.0.commands.0 为空
+                存储 xname cmd:{cur.0.command}
+                存储 lastcmd cur.0.command
+            如果 bot.0 不为空 且 cur.0.commands.0 不为空
+                存储 xname cmds:{cur.0.commands.0.command}…
+            如果 bot.0 为空
+                存储 xname who.0
+            # ---- 机器人执行：命令名、参数都是调度给的，权限和参数校验在命令表那一层 ----
+            # step.commands（按顺序一项项跑，任一项状态失败就停在那一项，后面的不跑）优先；只有单个 step.command 时照旧
+            如果 bot.0 不为空 且 cur.0.commands.0 为空
+                命令执行
+                    指令 {cur.0.command} {cur.0.args}
+                    记录 r
+            如果 bot.0 不为空 且 cur.0.commands.0 不为空
+                遍历 bc 于 cur.0.commands
+                    如果 bfail.0 为空
+                        依次执行命令
+                            指令 {bc.command} {bc.args}
+                            记录 r
+                        清空 lastcmd
+                        存储 lastcmd bc.command
+                        存储 rlist command=bc.command status=r.状态 reason=r.reason
+                        如果 r.状态 == 失败
+                            存储 bfail 是
+            # ---- 角色卡执行 ----
+            如果 bot.0 为空 且 nocmd.0 为空
+                执行
+                    任务 {plan.id} 的一件子任务：「{cur.0.name}」。按参考文本 step 的 detail 做，产出 step.outputs 里的文件（相对目录），做完的标准是 step.acceptance。目录 work/{project} 就是当前目录，要用的前面产出见 step.inputs。需求原文：{content}。rulings 是已定的口径（和 detail 字面不一致时以它为准），why 是调度为什么派这件，spend 不为空时是人对这件花钱的确认（同意了就在上限内直接做，不要再停下等确认），step.command / step.args 不为空时是调度建议的命令和参数（非花钱命令你可以用 cmd 工具照着跑；花钱级命令你跑不了，不要硬跑），retry 不为空时是这件上次没过的地方（这次要改掉）。结果里的 summary 写一两句话：做了什么、结果怎样、凭据文件在哪，不能留空。只做这一件；不打印、不写入任何凭证
+                    角色 {who.0}
+                    文本 plan_id=plan.id rulings step=cur.0 why=nx.why spend=sp retry
+                    格式 {step_fmt}
+                    记录 r
+            # ---- 取这一步的说明（执行卡取格式里的 summary；机器人有 data.说明 就记下，没有不算错）----
+            如果 bot.0 不为空 且 r.data.说明 不为空
+                存储 note r.data.说明
+            如果 bot.0 为空 且 nocmd.0 为空 且 r.summary 不为空
+                存储 note r.summary
+            # ---- 没有结果 / 角色卡没有说明：记没过，立刻刹车 ----
+            如果 nocmd.0 不为空
+                存储 exed 否
+                存储 blank 花钱步骤没有给出提交命令：「{cur.0.name}」spend=是 但 step.command 和 step.commands 都为空，机器人没有可执行的命令，执行卡也跑不了花钱命令
+            如果 nocmd.0 为空 且 {r} 为空
+                存储 exed 否
+                存储 blank 没有执行结果：「{cur.0.name}」派下去后没有任何节点给出结果（节点没有返回）
+            如果 nocmd.0 为空 且 {r} 不为空
+                存储 exed 是
+            如果 blank.0 为空 且 bot.0 不为空 且 r.结果 为空 且 r.data 为空
+                存储 blank 没有执行结果：命令 {lastcmd.0} 没有任何输出（exit_code={r.exit_code}，reason={r.reason}）
+            如果 blank.0 为空 且 {note} 为空 且 bot.0 为空
+                存储 blank 没有给出说明：执行卡 {who.0} 交的结果里 summary 为空
+            # ---- 执行后检查（命令名来自入口参数 check_cmd，为空或「无」不检查）----
+            如果 blank.0 为空 且 {check_cmd} 不为空 且 {check_cmd} != 无
+                执行后检查
+                    指令 {check_cmd} dir={dir} record={r}
+                    记录 post
+            如果 blank.0 不为空
+                存储 bad problems=blank.0
+            如果 blank.0 为空 且 post.状态 == 失败
+                存储 bad post.data
+            如果 blank.0 为空 且 bad.0 为空 且 bot.0 不为空 且 r.状态 == 失败
+                存储 pbl 命令 {lastcmd.0} 失败：{r.结果}（reason={r.reason}，exit_code={r.exit_code}）
+                存储 bad problems=pbl.0
+            # ---- 独立验收（nx.verify == 是 或 step.spend == 是）----
+            如果 bad.0 为空 且 (nx.verify == 是 或 cur.0.spend == 是)
+                验收
+                    任务 按这件子任务的完成标准验收：{cur.0.acceptance}。另外必查：step.outputs 里的文件都在、内容和结果说的一致（参考文本 check 是机器检查的结果，note 是这一步的说明）。rulings 是已定的口径，previous_task 是上一轮返工要求（为空则首次验收）。需求原文：{content}。判不满足只限违反完成标准或 detail；核心产物、数值/哈希与完成标准已满足时，仅属日志措辞、等价计数/命令差异或无关缓存文件等记录类小毛病写进 suggestions、判通过，不单独打回；写不清先用 rulings 和需求原文定，定不了才判需裁决并写 question。目录 work/{project}，只读，不跑花钱的命令
+                    角色 {acceptor}
+                    文本 rulings step=cur.0 result=r note check=post previous_task=retry
+                    格式 {accept_fmt}
+                    记录 acc
+                如果 acc.把握 == 低
+                    升档验收
+                        任务 上一位验收员把握低，你来重判（参考文本 previous 是它的结果，只当线索）。完成标准：{cur.0.acceptance}。另外必查：step.outputs 里的文件都在、和结果说的一致。rulings 是已定的口径。判不满足只限违反完成标准或 detail；核心产物、数值/哈希与完成标准已满足时，仅属日志措辞、等价计数/命令差异或无关缓存文件等记录类小毛病写进 suggestions、判通过，不单独打回。写不清先用 rulings 定，定不了才判需裁决并写 question。目录 work/{project}，只读
+                        角色 {senior}
+                        文本 rulings step=cur.0 result=r note check=post previous=acc
+                        格式 {accept_fmt}
+                        记录 acc
+                如果 {check_cmd} 不为空 且 {check_cmd} != 无
+                    抽查依据
+                        指令 {check_cmd} dir={dir} record={acc}
+                        记录 ev
+                如果 ev.状态 == 失败
+                    依据重判
+                        任务 验收结果里有依据对不上文件（参考文本 evidence 的 bad 列出了哪几条），按同一条完成标准重判，对不上的自己重新找文件写依据：{cur.0.acceptance}。rulings 是已定的口径。判不满足只限违反完成标准或 detail；核心产物、数值/哈希与完成标准已满足时，仅属日志措辞、等价计数/命令差异或无关缓存文件等记录类小毛病写进 suggestions、判通过，不单独打回。目录 work/{project}，只读
+                        角色 {senior}
+                        文本 rulings step=cur.0 result=r note check=post previous=acc evidence=ev.data
+                        格式 {accept_fmt}
+                        记录 acc
+                如果 acc.decide != 通过
+                    存储 bad acc
+            # ---- 记录：写文件，再存进 done（一级直接派的）或 subdone（二级调度下的）----
+            如果 bad.0 为空
+                存储 verdict 通过
+                清空 fails
+            如果 bad.0 不为空
+                存储 verdict 没过
+                如果 fails.0 不为空 且 fails.0 != cur.0.name
+                    清空 fails
+                存储 fails cur.0.name
+            如果 {note} 为空
+                存储 note 无
+            如果 {pbl} 为空
+                存储 pbl 无
+            存储 rec name=cur.0.name step=_step parent=pn.0 state=verdict.0 executed=exed.0 executor=xname.0 note=note.0 result=r check=post[状态,data] review=acc[decide,summary,task] blank=blank problems=pbl.0 cmd_results=rlist
+            写记录 {records_dir} rec
+            如果 blank.0 不为空 或 exed.0 == 否
+                存储 gaps name=cur.0.name parent=pn.0 executed=exed.0 blank=blank
+            如果 sub.0 为空
+                存储 done rec.0
+            如果 sub.0 不为空
+                存储 subdone rec.0
+            如果 bad.0 不为空
+                清空 fixme
+                存储 fixme name=cur.0.name blank=blank problems=pbl.0 check=post[状态,data] review=acc[decide,summary,task]
+            如果 bad.0 为空 且 fixme.0 不为空 且 cur.0.name == fixme.0.name
+                清空 fixme
+            # ---- 刹车：1 次没有结果 / 没有说明，或同一件连着 3 次没过 ----
+            如果 blank.0 不为空 或 fails.2 不为空
+                卡住裁决
+                    任务 {plan.id} 卡住了：要么某一步没有结果或没有说明（参考文本 gaps 列出了，done / subdone 里对应记录的 blank 写了问题），要么同一件连着 3 次没过（state 是没过）。需求原文：{content}。看卡在哪：能定的口径就定下来（写进 summary，会记进已定口径），给出接下来怎么做（task）并判需修改；只是记录类小毛病、其实已经满足就判通过；只有要越权、超预算、需求自相矛盾或证据查不清时才判需裁决并写 question。目录 work/{project}，只读
+                    角色 {senior}
+                    文本 plan rulings done subdone gaps
+                    格式 {accept_fmt}
+                    记录 sj
+                存储 rulings stuck=sj[decide,summary,task,question]
+                清空 fails
+                如果 sj.decide == 需裁决
+                    卡住问人
+                        任务 {plan.id} 卡住了，高档裁决也定不了（参考文本 ruling 是它的结果和 question）。按这一步的格式交：status 写完成就接着做（决定写进 summary，会记进已定口径），写无法完成就到此停下、直接收尾
+                        角色 HUMAN
+                        文本 plan_id=plan.id rulings done subdone ruling=sj
+                        格式 {step_fmt}
+                        记录 ha
+                    存储 rulings human=ha[status,summary]
+                    如果 ha.status != 完成
+                        存储 halt step=cur.0.name why=ha.summary
+    # ---- 二级调度说完成：子目标验收用 subdone 核对，通过后结论加验收意见原样记进 done，一个父任务一条 ----
+    如果 nx.action == 完成 且 sub.0 不为空
+        子目标验收
+            任务 二级调度说父任务做完了（参考文本 next 的 conclusion 是它的结论，含说明和出处；出处步号对 done 里各条的 step 字段）。按父任务的完成标准验收：{sub.0.acceptance}。参考文本 parent 是父任务，done 是这个父任务下做过的子任务记录（executed 是 / 否，note 是说明，blank 是问题；数字照抄的结果文件可以打开核对），rulings 是已定的口径（以它为准）。需求原文：{content}。判不满足只限违反完成标准或父任务 detail；结论的出处对不上子任务记录或文件的判需修改；核心产物、数值/哈希与完成标准已满足时，仅属日志措辞、等价计数/命令差异或无关缓存文件等记录类小毛病写进 suggestions、判通过，不单独打回；写不清时先用 rulings 和需求原文定，定不了才判需裁决并写 question。目录 work/{project}，只读，不跑花钱的命令
+            角色 {acceptor}
+            文本 rulings done=subdone parent=sub.0 next=nx[why,progress,conclusion]
+            格式 {accept_fmt}
+            记录 pacc
+        如果 pacc.decide == 通过
+            存储 tag 完成
+            存储 rec name=sub.0.name step=_step state=tag.0 executed=c_yes.0 executor={subplanner} note=nx.conclusion.说明 conclusion=nx.conclusion review=pacc[decide,summary,task]
+            写记录 {records_dir} rec
+            存储 done rec.0
+            清空 sub
+            清空 subfb
+            清空 subfins
+            清空 subdone
+        如果 pacc.decide != 通过
+            存储 subfb pacc[decide,summary,task,question]
+            存储 subfins pacc.summary
+            如果 subfins.2 不为空
+                存储 tag 上报
+                存储 rec name=sub.0.name step=_step state=tag.0 executed=c_yes.0 executor={subplanner} note=nx.conclusion.说明 conclusion=nx.conclusion review=pacc[decide,summary,task,question]
+                写记录 {records_dir} rec
+                存储 done rec.0
+                清空 sub
+                清空 subfb
+                清空 subfins
+                清空 subdone
+        跳转 loop 最大 200
+    # ---- 一级调度说完成：整体验收 ----
+    如果 nx.action == 完成 且 sub.0 为空
+        整体验收
+            任务 {plan.id} 的调度说需求已经答完了（参考文本 next 的 conclusion）。需求原文：{content}。核对：需求要回答的问题都有答案、数字和 done 里的结果文件对得上、没有该做没做的关键步骤、没有 executed=否或角色卡没有说明却被当成做完的步骤（gaps 列了）。done 是各件记录，rulings 是已定的口径（以它为准）。核心产物、数值/哈希与需求已满足时，仅属日志措辞、等价计数/命令差异或无关缓存文件等记录类小毛病写进 suggestions、判通过，不单独打回。都满足判通过；缺什么判需修改并写 task（会交回调度接着做）；只有要越权或需求自相矛盾时才判需裁决。目录 work/{project}，只读，不跑花钱的命令
+            角色 {final}
+            文本 plan rulings done gaps next=nx[why,progress,conclusion]
+            格式 {accept_fmt}
+            记录 fin
+        如果 fin.decide == 通过
+            存储 over 是
+        如果 fin.decide != 通过
+            存储 feedback fin[decide,summary,task,question]
+            存储 fins fin.summary
+            如果 fins.2 不为空
+                整体问人
+                    任务 {plan.id} 整体验收连着 3 次没过（参考文本 feedback 是各次意见）。请人判：按这一步的格式交，status 写完成就按你写在 summary 里的口径接着做（会记进已定口径），写无法完成就到此停下、直接收尾
+                    角色 HUMAN
+                    文本 plan_id=plan.id rulings done feedback next=nx[why,progress,conclusion]
+                    格式 {step_fmt}
+                    记录 ha
+                存储 rulings human=ha[status,summary]
+                清空 fins
+                如果 ha.status != 完成
+                    存储 halt step=plan.id why=ha.summary
+如果 halt.0 为空 且 over.0 为空
+    跳转 loop 最大 200
+收尾
+    任务 {plan.id} 这一轮跑完了（或中途停了，参考文本 halt 写了停在哪、为什么）。按参考文本写总结（格式见本次调用）：plan 是提纲，done 是做过的各件（一级直接派的一条一件，复杂件一个父任务一条，数字照抄，细节可打开结果文件），subdone 是停下时还没交给一级的子任务记录，gaps 是没执行或角色卡没给说明的步骤，rulings 是定下的口径。状态：做完是完成，停下了是中止；结论写结果或为什么没有结论。再给 1 到 5 条下一步建议。目录 work/{project}，只读；不写凭证
+    角色 {planner}
+    文本 plan rulings done subdone gaps halt
+    格式 {ledger_fmt}
+    记录 ledger
+写报告
+    任务 按参考文本写这一轮的汇总报告（种类 汇总报告）：需求、做了哪些步骤和结果、定下的口径、结论、下一步建议；停下了就写停在哪、为什么。只写参考文本里有的事，数字照抄。每条结论后面必须写出处：文件路径，或记录文件（{records_dir}/<运行记录名>/<步号>.json，运行记录名见 {workflow_trace}）、或 done 里的第几条（从 1 数）和 name。最后单列「未执行或没说明的步骤」（没说明只指角色卡步骤，机器人步骤不要求说明）：照参考文本 gaps 列出（name、所属父任务 parent、executed、blank 里的原因）；gaps 为空就写「无」
+    角色 {scribe}
+    文本 plan rulings done subdone gaps halt ledger
+    格式 {note_fmt}
+    记录 report

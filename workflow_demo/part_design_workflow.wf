@@ -1,0 +1,100 @@
+# 零件设计流程：自上而下设计一个通用零件库，不是服务一个任务；一次设计一个范围，以后加零件就是继续往库里长。跑完约定就定下。
+# 这里不做零件，做零件在 part_make_workflow.wf。顺序：新建先 run_part_new.zs 再 run_part_make.zs，加零件先 run_part_add.zs 再 run_part_make.zs
+# 查参考（从已有项目拆出来的素材：全部按族的概览、约定已参考过多少的统计、匹配的件、素材文件的位置；组件库现有的件。留 search_trace.json，只作参考，不直接拿来用）
+# → 设计（零件架构师自己读素材，自上而下展开：能力域 module → 零件组 group → 零件 part，都是 plan.modules 里的条目，用 kind 和 parent 保持层次；
+#   通用零件的规矩在它的技能 part_library 里）。这次不写接口的件标 detail=planned（计划中），只定层级、名字和职责，不进 make，以后再写全
+#   没有已有约定（base 空）就设计整个库；传了已有约定就设计新增的件、或把计划中的件写全，别的已有条目不改
+# → 零件设计评审会（review_attendees 轮流发言、可以点名追问，主持人每轮判断，最多三轮）→ 有修改项就改一版
+# → 静态检查（不过就架构师改，最多 2 次）。过了就定稿：PLAN.json（只读）和基座缺口清单 BASE_GAPS.json，后面没有改约定的步骤
+# 跑完由入口脚本把约定写进 CONTRACT.json。装配验证归基座设计，它要用的 BASE_GAPS.json 留在项目目录
+# 入口脚本要设：content（这次设计的范围） goal project spec complib materials（素材目录） review_attendees plan_format（part_architecture 或 part_plan）
+#   加零件另设 base（约定里的 architecture）、contract_notes（约定里原有的裁决）
+# 可选：moderator = 评审会主持人（默认 MODERATOR）；part_architect = 设计零件的卡（默认 PART_ARCHITECT）
+如果 {base 或} 为空
+    清空 base
+    清空 contract_notes
+查参考
+    指令 part_lookup project=work/{project} query={content} materials={materials} spec={spec} complib={complib}
+    记录 refs
+如果 refs.状态 == 失败
+    标记:查参考失败_停下交人
+    跳转 查参考失败_停下交人 最大 1
+如果 {base} 为空
+    零件设计
+        任务 自上而下设计一个通用零件库，不是服务一个任务。按技能 part_library 的要求做「新建」：先按族看完素材，定整个库的层级和全库的命名、参数约定，把计划中的件都列出来（detail=planned），再从这次的范围里挑一批写全。这次写全的范围：{content}。约束：{goal}。参考文本 refs：spec 是接口规格，设计以它为准；overview、coverage、materials 是素材的概览、统计和匹配的件，near 和 catalog 是组件库现有的件，都只作参考；sources 是素材和规格文件的位置，自己去读
+        角色 {part_architect 或 PART_ARCHITECT}
+        文本 refs=refs.data
+        格式 part_architecture
+        记录 plan
+如果 {base} 不为空
+    加零件设计
+        任务 给已有的通用零件库加零件：继续自上而下往库里长，不是服务一个任务。按技能 part_library 的要求做「加零件」。这次设计的范围：{content}。写了范围就按范围做；是「没有写范围」就参考 refs 里的 coverage（哪些族的素材还没参考过）和 base 里计划中的件，自己挑下一块。约束：{goal}。参考文本里 base 是已经定下的约定，contract_notes 是做零件时的补充说明。只许新增，或把 base 里计划中的件（detail=planned）写全：modules 只写这两种，别的已有条目不写、不改；确实要改的写进 change_requests 交人决定，这次按不改来设计。refs：spec 是接口规格，设计以它为准；overview、coverage、materials 是素材的概览、统计和匹配的件，near 和 catalog 是组件库现有的件，都只作参考；sources 是素材和规格文件的位置，自己去读。规格和 base 的 base_needs 里都没有、确实需要的才写进 base_needs
+        角色 {part_architect 或 PART_ARCHITECT}
+        文本 base contract_notes refs=refs.data
+        格式 part_plan
+        记录 plan
+清空 minutes
+清空 open_issues
+标记:r
+遍历 who 于 review_attendees
+    评审发言
+        任务 零件设计评审会。这是自上而下设计一个通用零件库，不是服务一个任务；从已有项目拆出来的素材只作参考，不要求覆盖，也不用一次把整个库设计完。这次设计的范围：{content}。约束：{goal}。你是参会的 {who}。参考文本里 plan 是待评审的零件设计，base 是已经定下的约定（空列表就是新建整套；不空就是加零件，plan 里只有新增的条目和把计划中的件写全的条目，别的已有条目不许改；写全的件 name、kind、parent、responsibility 也不许改），minutes 是到目前为止所有人的发言，open_issues 是主持人上一轮指出、还没解决的分歧（第一轮为空，有就先回应）。约定在这次会上定下来，会后只补充说明、不再改，所以有问题现在提。detail=planned 的是计划中的件，以后再写接口：只看它的层级、名字和职责，不要求接口、参数和测试要点。从你的角度看这个库：1 能力域、零件组、零件的层级合不合理，各自覆盖什么、不覆盖什么写清了没有，有没有重复或该合并的件；2 每件是不是通用的：只做一件事，名字和参数不带业务，不依赖具体应用，连接等由外面传入；3 会随项目变的是不是都做成了参数，默认值合不合理；4 同一组里命名、参数名、粒度是否一致；5 依赖无环、顺序可行；6 逐个看写全的零件：只拿它自己的接口和要求（职责、provides、uses、hooks、params、表、测试要点），不看别的条目，能不能单独做出来、单独测出来，缺什么就指出来；7 每个 uses 和对方 provides 一字不差，返回和出错写清了；8 每条测试要点写明了输入和结果，能用替身和内存库测；9 base_needs 里的东西确实需要。只提这次范围内的问题，不提新功能；点名回应前面的人，不重复别人说过的。认可现在的设计、没有新意见就 agree=true。想问某个参会角色就在 ask 写它的名字、question 写问题，不问就都写空串
+        角色 who
+        文本 plan base minutes open_issues
+        格式 speech
+        记录 s
+    存储 minutes who=who text=s.speech agree=s.agree
+    如果 s.ask 不为空
+        评审追问
+            任务 零件设计评审会。{who} 在会上点名问你：{s.question}。参考文本里有零件设计、已有约定和到目前为止的全部发言。直接回答这个问题；答完认可现在的设计就 agree=true。不要再追问别人：ask 和 question 都写空串
+            角色 s.ask
+            文本 plan base minutes
+            格式 speech
+            记录 reply
+        存储 minutes who=s.ask text=reply.speech agree=reply.agree
+评审判断
+    任务 零件设计评审会。按「主持会议」的要求判断这一轮之后能不能出结论。参考文本里 minutes 是全部发言
+    角色 {moderator 或 MODERATOR}
+    文本 plan minutes
+    格式 meeting_check
+    记录 mc
+如果 mc.done == 否
+    清空 open_issues
+    存储 open_issues issues=mc.disagreements summary=mc.summary
+    跳转 r 最大 2 用完继续
+评审结论
+    任务 零件设计评审会。按「主持会议」的要求写结论：decision 写设计要不要改、改哪些；todo 写成架构师能照做的修改项（who 写 ARCHITECT），设计不用改就留空；dissent 写没被采纳但有人坚持的意见。参考文本里有零件设计、全部发言和主持人最后一轮的判断（check）。如果主持人最后一轮判断仍未定案（参考文本 check 里 done 为否），按多数意见和各方已有共识自己裁定结论，没被采纳但有人坚持的意见写进 dissent
+    角色 {moderator 或 MODERATOR}
+    文本 plan minutes check=mc
+    格式 meeting_decision
+    记录 plan_review
+如果 plan_review.todo != []
+    设计修改
+        任务 按评审会的结论修改零件设计：参考文本里 plan_review 的 decision 和 todo 逐条处理，交完整的新版本，并在 changes 里逐条回应（已修改写改了什么，不修改写理由）。改完仍要按技能 part_library 的要求。这次设计的范围：{content}。约束：{goal}。base 是已经定下的约定，不空时只许新增条目、或把计划中的件写全，别的已有条目不写、不改；refs 是素材、规格和组件库的参考，sources 是文件位置，要核对就自己去读
+        角色 {part_architect 或 PART_ARCHITECT}
+        文本 plan plan_review base refs=refs.data
+        格式 {plan_format}
+        记录 plan
+标记:p
+设计检查
+    指令 part_plan_check project=work/{project} spec={spec} complib={complib}
+    记录 checked
+如果 checked.状态 == 失败 且 checked.exit_code != 1
+    标记:设计检查跑不了_停下交人
+    跳转 设计检查跑不了_停下交人 最大 1
+如果 checked.状态 == 失败
+    检查修改
+        任务 零件设计没过静态检查：参考文本里 problems 的每一条都要处理，交完整的新版本，并在 changes 里逐条回应。只改和问题有关的地方，评审会定下的内容不动。改完仍要按技能 part_library 的要求。这次设计的范围：{content}。约束：{goal}。base 是已经定下的约定，不空时只许新增条目、或把计划中的件写全，别的已有条目不写、不改；refs 是素材、规格和组件库的参考，sources 是文件位置，要核对就自己去读
+        角色 {part_architect 或 PART_ARCHITECT}
+        文本 plan problems=checked.data.problems base refs=refs.data
+        格式 {plan_format}
+        记录 plan
+    跳转 p 最大 2
+# 到这里约定定稿，下面只读。加零件时要改已有条目的请求交人决定：静态检查已把清单写进 CHANGE_REQUESTS.json，
+# 这里再按涉及的零件各记一条进 contract_notes，按零件名就查得到
+如果 plan.change_requests 不为空
+    遍历 request 于 plan.change_requests
+        遍历 target 于 request.affected_parts
+            清空 one_request
+            存储 one_request request
+            存储 contract_notes module=target decisions=one_request

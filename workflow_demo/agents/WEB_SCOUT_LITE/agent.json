@@ -1,0 +1,24 @@
+{
+  "model": "cli:claude/haiku",
+  "effort": "medium",
+  "cost": 1,
+  "category": "分析",
+  "description": "网上调研员便宜档（haiku）。和 WEB_SCOUT 同样的工具和规矩：在 work/{project} 里用 WebSearch / WebFetch 查公开网页和 GitHub 仓库，把发现写成文件，交 exp_step 格式结果。适合广撒网列候选、扫清单、抽仓库基本信息；逐条核实接口和源码交 WEB_SCOUT。",
+  "packages": [],
+  "skills": [],
+  "agentic": {
+    "cwd": "work/{project}",
+    "allowed_tools": [
+      "Read",
+      "Write",
+      "Edit",
+      "Glob",
+      "Grep",
+      "WebSearch",
+      "WebFetch"
+    ],
+    "timeout": 3600,
+    "max_turns": 150,
+    "venv": false
+  }
+}

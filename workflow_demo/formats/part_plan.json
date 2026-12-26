@@ -1,0 +1,224 @@
+{
+ "type": "object",
+ "description": "给已有的一套零件加零件：modules 只写新增的条目和这次写全的计划中的件，别的已有条目一个都不写、不改。order 是加完以后全部条目的顺序。修改版带 changes。",
+ "additionalProperties": false,
+ "required": ["summary", "modules", "order", "base_needs", "change_requests", "risks", "open_questions"],
+ "properties": {
+  "summary": {"type": "string", "minLength": 1, "description": "这次加了什么，几句话"},
+  "project_summary": {"type": "string", "minLength": 1, "description": "可选：加完以后整套零件的概述，原来的概述不够用了才写"},
+  "order": {"type": "array", "minItems": 1, "uniqueItems": true, "items": {"type": "string", "minLength": 1}, "description": "加完以后全部条目的 name，已有的和新增的各写一次；已有条目之间的先后不能变，新增的和这次写全的按依赖插进去，先后和 modules 里一致"},
+  "change_requests": {
+   "type": "array",
+   "description": "确实要改已有条目才能做的事：只记下来交人决定，这次不改。没有就写空列表",
+   "items": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": ["issue", "verdict", "detail", "affected_parts"],
+    "properties": {
+     "issue": {"type": "string", "minLength": 1, "description": "哪个已有的条目不够用、为什么"},
+     "verdict": {"enum": ["记录待定"]},
+     "detail": {"type": "string", "minLength": 1, "description": "建议怎么改；不改的话这次怎么绕过去"},
+     "affected_parts": {"type": "array", "items": {"type": "string"}, "description": "涉及的零件名"}
+    }
+   }
+  },
+  "modules": {
+   "type": "array",
+   "minItems": 1,
+   "description": "只写新增的条目和这次写全的计划中的件，按依赖排。新零件挂到已有的模块、零件组下面就把 parent 写成它的 name；要新的层次就先加新的模块、零件组条目，每个都要展开到零件，展开到计划中的零件（detail=planned）也算。只有 kind=part、写全了的会做成零件，模块和零件组除 name、kind、parent、action、status、responsibility 外的列表写空列表",
+   "items": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": ["name", "status", "kind", "parent", "responsibility"],
+    "if": {"required": ["detail"], "properties": {"detail": {"const": "planned"}}},
+    "then": {"properties": {"kind": {"const": "part"}}},
+    "else": {"required": ["action", "provides", "uses", "implements", "hooks", "columns", "params", "owned_tables", "reads", "writes", "depends_on", "tests"]},
+    "properties": {
+     "name": {"type": "string", "pattern": "^[a-z][a-z0-9_]{0,63}$", "description": "条目名，小写英文，不能和已有的重名（把计划中的件写全时照抄原名）；零件的包名就是它"},
+     "status": {"enum": ["新增", "修改"], "description": "修改 只用于把约定里计划中（detail=planned）的零件写全：name、kind、parent、responsibility 照抄约定，一字不改。别的都写 新增"},
+     "kind": {"enum": ["module", "group", "part"], "description": "module 模块、group 零件组、part 零件"},
+     "detail": {"enum": ["planned", "full"], "description": "不写就是 full：接口和要求写全，这次就做。planned 是计划中的零件（只用于新增的 kind=part）：只写 name、status、kind、parent、detail、responsibility，可以写 references，别的字段不写，以后再写全"},
+     "parent": {"type": "string", "description": "上一层条目的 name，可以是已有的；最上层的模块写空串。零件组和零件必须有"},
+     "action": {"enum": ["create"]},
+     "responsibility": {"type": "string", "minLength": 1, "description": "只负责什么、不负责什么，具体的规则和边界情况写全：工程师和 QA 只看得到这一条"},
+     "provides": {
+      "type": "array",
+      "description": "对外提供的函数，别的零件或基座直接调用的。接插槽的钩子写在 hooks 里，不写在这里",
+      "items": {
+       "type": "object",
+       "additionalProperties": false,
+       "required": ["name", "signature", "returns", "errors"],
+       "properties": {
+        "name": {"type": "string", "pattern": "^[a-z_][a-z0-9_]*$"},
+        "signature": {"type": "string", "minLength": 1, "description": "Python 写法：name(a, *, b=1) -> 类型。参数逐个写出，不用 *args、**kwargs；函数名和 name 一样"},
+        "returns": {"type": "string", "minLength": 1, "description": "返回什么，结构写清"},
+        "errors": {
+         "type": "array",
+         "items": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["name", "when"],
+          "properties": {"name": {"type": "string", "minLength": 1, "description": "规格 errors 里的异常类名"}, "when": {"type": "string", "minLength": 1}}
+         }
+        }
+       }
+      }
+     },
+     "uses": {
+      "type": "array",
+      "description": "要调用的别的零件（已有的或新增的）的函数：照抄对方 provides，工程师靠这里写替身",
+      "items": {
+       "type": "object",
+       "additionalProperties": false,
+       "required": ["ref", "signature", "returns", "errors"],
+       "properties": {
+        "ref": {"type": "string", "pattern": "^[a-z][a-z0-9_]*\\.[a-z_][a-z0-9_]*$", "description": "零件名.函数名；那个零件要写进 depends_on"},
+        "signature": {"type": "string", "minLength": 1, "description": "和对方 provides 里的签名一字不差"},
+        "returns": {"type": "string", "minLength": 1},
+        "errors": {
+         "type": "array",
+         "items": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["name", "when"],
+          "properties": {"name": {"type": "string", "minLength": 1}, "when": {"type": "string", "minLength": 1}}
+         }
+        }
+       }
+      }
+     },
+     "implements": {
+      "type": "array",
+      "description": "实现或接上的接口，零件至少一个；接了插槽就要有 slots。版本和已有条目用的一样",
+      "items": {
+       "type": "object",
+       "additionalProperties": false,
+       "required": ["interface", "version", "symbols"],
+       "properties": {
+        "interface": {"type": "string", "minLength": 1, "description": "规格 interfaces 里的名字；规格没有、确实需要的也可以写，会列进基座缺口清单"},
+        "version": {"type": "integer", "minimum": 1},
+        "symbols": {"type": "array", "uniqueItems": true, "items": {"type": "string", "minLength": 1}, "description": "用到这个接口的哪些点（方法、插槽）；已经写在 hooks 里的插槽不用再写"}
+       }
+      }
+     },
+     "hooks": {
+      "type": "array",
+      "description": "接到插槽上的钩子",
+      "items": {
+       "type": "object",
+       "additionalProperties": false,
+       "required": ["slot", "name", "signature", "returns", "errors"],
+       "properties": {
+        "slot": {"type": "string", "minLength": 1, "description": "插槽名"},
+        "name": {"type": "string", "pattern": "^[a-z_][a-z0-9_]*$", "description": "钩子名，本件里不重复"},
+        "signature": {"type": "string", "minLength": 1, "description": "基座怎么调它：name(a, b)，照规格里这个插槽的签名"},
+        "returns": {"type": "string", "minLength": 1},
+        "errors": {
+         "type": "array",
+         "items": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["name", "when"],
+          "properties": {"name": {"type": "string", "minLength": 1}, "when": {"type": "string", "minLength": 1}}
+         }
+        },
+        "before": {"type": "array", "items": {"type": "string"}, "description": "要排在哪些件的前面（件名）"},
+        "after": {"type": "array", "items": {"type": "string"}, "description": "要排在哪些件的后面（件名）"}
+       }
+      }
+     },
+     "columns": {
+      "type": "array",
+      "description": "要求使用方的表里有的列。列名从参数来，不写死",
+      "items": {
+       "type": "object",
+       "additionalProperties": false,
+       "required": ["param", "type", "required", "access"],
+       "properties": {
+        "param": {"type": "string", "minLength": 1, "description": "params 里的参数名，它的默认值就是列名"},
+        "type": {"type": "string", "minLength": 1},
+        "required": {"type": "boolean", "description": "这一列是不是必填"},
+        "access": {"enum": ["read", "write"]}
+       }
+      }
+     },
+     "params": {
+      "type": "array",
+      "description": "装配时能配置的参数，名字用规格的公共参数词典里的；词典没有、确实要加的，在 base_needs 里写一条 kind=param",
+      "items": {
+       "type": "object",
+       "additionalProperties": false,
+       "required": ["name", "default", "meaning"],
+       "properties": {
+        "name": {"type": "string", "pattern": "^[a-z_][a-z0-9_]*$"},
+        "default": {"type": "string", "description": "默认值的 Python 字面量写法：30、None、'title'；普通文字可以不加引号"},
+        "meaning": {"type": "string", "minLength": 1}
+       }
+      }
+     },
+     "owned_tables": {
+      "type": "array",
+      "description": "归这个零件管、由它建的表；一张表只归一个零件，已有零件的表不能再写。每张表要有一个默认值是表名的参数",
+      "items": {
+       "type": "object",
+       "additionalProperties": false,
+       "required": ["name", "columns"],
+       "properties": {
+        "name": {"type": "string", "pattern": "^[a-z][a-z0-9_]*$"},
+        "columns": {"type": "array", "minItems": 1, "items": {"type": "string", "minLength": 1}, "description": "每条「列名 类型 约束」"}
+       }
+      }
+     },
+     "reads": {"type": "array", "items": {"type": "string", "minLength": 1}, "description": "读哪些表。表归别的零件时，那个零件要在依赖里"},
+     "writes": {"type": "array", "items": {"type": "string", "minLength": 1}, "description": "写哪些表"},
+     "depends_on": {"type": "array", "uniqueItems": true, "items": {"type": "string", "minLength": 1}, "description": "依赖的零件：这套里的（已有的或新增的）写件名，组件库里现有的写 件名@版本"},
+     "tests": {"type": "array", "items": {"type": "string", "minLength": 1}, "description": "合同测试要点，零件至少一条：给什么输入、应当是什么结果或抛什么异常，能用替身和内存库测"},
+     "references": {"type": "array", "items": {"type": "string", "minLength": 1}, "description": "可选：设计这一件时参考了哪些素材（素材件名），只留痕"},
+     "provides_context": {"type": "array", "items": {"type": "string", "minLength": 1}, "description": "可选：给别的零件提供的上下文"},
+     "app": {
+      "type": "object",
+      "description": "可选：要登记到应用上的东西",
+      "additionalProperties": false,
+      "properties": {
+       "routes": {"type": "array", "items": {"type": "array", "minItems": 2, "maxItems": 2, "items": {"type": "string", "minLength": 1}}, "description": "每条 [方法, 路径]"},
+       "endpoints": {"type": "array", "items": {"type": "string", "minLength": 1}},
+       "templates": {"type": "array", "items": {"type": "string", "minLength": 1}},
+       "error_handlers": {"type": "array", "items": {"type": "string", "minLength": 1}},
+       "before_request": {"type": "array", "items": {"type": "string", "minLength": 1}},
+       "prefix": {"type": "string"}
+      }
+     }
+    }
+   }
+  },
+  "base_needs": {
+   "type": "array",
+   "description": "规格里没有、新增的零件需要基座提供的东西，交给以后的基座设计。规格和已有的需求里已经写了的不写",
+   "items": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": ["kind", "name", "detail"],
+    "properties": {
+     "kind": {"enum": ["interface", "param", "error", "context", "other"], "description": "interface 接口或插槽、param 公共参数、error 异常、context 上下文"},
+     "name": {"type": "string", "minLength": 1},
+     "detail": {"type": "string", "minLength": 1, "description": "要什么样的：签名、什么时候调、哪些零件要用"},
+     "code": {"type": "string", "minLength": 1, "description": "kind=error 时写错误码"},
+     "http_status": {"type": "integer", "description": "kind=error 时写状态码"},
+     "reads": {"type": "array", "items": {"type": "string", "minLength": 1}, "description": "kind=context 时写代码里怎么读，如 ctx.user"}
+    }
+   }
+  },
+  "risks": {"type": "array", "items": {"type": "string"}, "description": "加完以后整套零件的风险，会整个换掉约定里原来的：原有的照抄，再加上这次新的"},
+  "open_questions": {"type": "array", "items": {"type": "string"}, "description": "加完以后整套零件没定的问题，会整个换掉约定里原来的：原有的照抄，再加上这次新的"},
+  "changes": {
+   "type": "array",
+   "description": "修改版才写：逐条回应评审结论或检查出的问题",
+   "items": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": ["issue", "action", "detail"],
+    "properties": {"issue": {"type": "string", "minLength": 1}, "action": {"enum": ["已修改", "不修改"]}, "detail": {"type": "string", "minLength": 1}}
+   }
+  }
+ }
+}

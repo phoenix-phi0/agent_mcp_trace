@@ -1,0 +1,14 @@
+# 引擎、查看器、MCP 服务和离线测试需要的第三方包
+flask>=3.1          # tools/dsl_http.py、组件库
+jinja2>=3.1         # tools/render.py
+requests>=2.34      # tools/zhipu.py
+fastmcp>=4.0        # MCP 服务 tools/wf_mcp_server.py
+uvicorn>=0.54
+starlette>=1.7
+jsonschema>=4.0     # 步骤结果的格式校验
+pytest>=9.0         # 组件库的契约测试
+# 按需另装（默认功能和上面的测试用不到）：
+#   anthropic   platform:* 模型（tools/platform_runner.py，建议单独的虚拟环境）
+#   playwright  前端巡检指令（用 AGENT_MCP_PW_PYTHON 指向装了它的解释器）
+#   paramiko    exprun 的 AutoDL 适配器
+#   pywebview、pyinstaller  Windows 桌面查看器 tools/trace_desktop

@@ -1,0 +1,12 @@
+{
+  "model": "cli:claude/fable",
+  "cost": 30,
+  "description": "会议讨论者（Claude Fable，中等思考强度）。只用于开会：对照用户目标和材料把范围想全，不自加约束、不把范围收窄；需要改模型就提出并说明代价。不写约定、不拆任务。",
+  "tools": [],
+  "packages": [],
+  "skills": [],
+  "max_tool_rounds": 3,
+  "timeout": 1800,
+  "effort": "medium",
+  "category": "会议"
+}

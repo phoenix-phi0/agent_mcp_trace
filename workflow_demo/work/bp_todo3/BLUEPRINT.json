@@ -1,0 +1,214 @@
+{
+  "blueprint_master_id": "M000012",
+  "blueprint_name": "crud",
+  "blueprint_rev_id": "M000012-3",
+  "blueprint_version": 3,
+  "custom_parts": [
+    {
+      "files": {
+        "py/wiring.py": "9578fd180e6e4f9fd88b43c8b67d0f72499caa491f05e4acc0109868618287bc"
+      },
+      "name": "装配粘合",
+      "part_no": "P001",
+      "paths": [
+        "py/wiring.py"
+      ],
+      "rev": 2,
+      "slot_id": "wiring",
+      "spec": "挂载实体和组件"
+    },
+    {
+      "files": {
+        "py/hooks/__init__.py": "0a269e8f88a817af214c7f87eebafea338260ade5e845ebf5bfc108864ad3ad0",
+        "py/hooks/test_todo_filter.py": "24a003ca63721f5e13022becf4fe46748ff0192dedf3e8a5efb4de57ef6161bc",
+        "py/hooks/todo_filter.py": "18459c6ae90eb6055eb7e15d2bb33b19724e7e416cacc54a937e8995072b970a"
+      },
+      "name": "todo_filter",
+      "part_no": "P002",
+      "paths": [
+        "py/hooks/**"
+      ],
+      "rev": 2,
+      "slot_id": "hooks",
+      "spec": "让 JSON 列表 GET /api/todo 支持按完成状态筛选：?done=0 只返回未完成，?done=1 只返回已完成，不带参数返回全部，其他值返回 400（错误响应沿用现有 JSON 错误格式）。先读生成层代码；若列表已支持等效筛选则直接复用，只补测试。否则在 wiring.py 的 after_install(app) 中包装已注册的列表视图：先调用原视图（保留登录校验与所有者隔离），仅当其返回 200 时按 done 过滤，未登录仍返回原有错误；不修改生成层、不绕过组件直接查库。"
+    },
+    {
+      "files": {
+        "py/web/__init__.py": "9f914215ad65403297915dcb75877e9bbdf5f2b94daa728551a9deee165fa3ba",
+        "py/web/test_todo_web.py": "8a11b1071e851118842082b295f8147277ae61dcf4848359c6ce5a047dcc8d72",
+        "py/web/todo.py": "e200189b6b7ce45d458e27004a61e60ac65153152fe06f381deee1676d477264",
+        "templates/todo_web/list.html": "1cffd06e428e24800814eba4779eec51bdd90a959bd542f76d9a0f022a3c9c82"
+      },
+      "name": "todo_web",
+      "part_no": "P003",
+      "paths": [
+        "py/web/**",
+        "templates/**"
+      ],
+      "rev": 2,
+      "slot_id": "web",
+      "spec": "服务端渲染的待办页面（HTML 表单，无前端框架）：列出本人待办，可按全部/未完成/已完成筛选，可新增、修改标题、标记完成与取消完成、删除，并提供登出按钮（POST /logout）。注册、登录、登出页面复用 accounts，不重写；列表页路径与登录成功后的跳转目标一致（先读 flask_accounts 确认）。路由在 wiring.py 的 after_install(app) 注册，增删改查复用生成层与组件的校验、登录校验、所有者隔离和时间戳，不自行绕过；未登录访问按现有网页守卫处理，操作他人或不存在的待办返回 404，空标题不写入并提示错误；沿用现有 CSRF 等表单约定（如有）。"
+    },
+    {
+      "files": {
+        "tests/test_integration.py": "a3b7dea85e6a400d5b39e1e6b6d8552d53cfb1be0eac7131cd5dc2f7f2d0b670"
+      },
+      "name": "integration_tests",
+      "part_no": "P004",
+      "paths": [
+        "tests/test_integration.py"
+      ],
+      "rev": 2,
+      "slot_id": "蓝图外新增",
+      "spec": "用 Flask test_client 写端到端测试（不起真服务）：网页与 JSON 两条路径各走注册、登录、新增、改标题、标记完成、按状态筛选、删除、登出；两个用户互相看不到、改不了、删不掉对方待办；未登录访问被拒；密码在库中不是明文；DB_PATH、SECRET_KEY 环境变量生效且启动时自动建表。不实现功能代码。"
+    }
+  ],
+  "generator_template_sha": "29b4d83b3440afe1a17439cb9fd0cfef4e2191f26b7ef7fe81d7497c50c07e02",
+  "inputs": {
+    "base_slots_sha": "6ae0b78062591c535ae907bb71c497ade66af990881412edab5d802e63992b9a",
+    "bindings_sha": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+    "entity_components": {
+      "todo": {
+        "components": [
+          {
+            "columns": {},
+            "name": "login_required",
+            "operations": [
+              "list",
+              "one",
+              "create",
+              "update",
+              "delete"
+            ],
+            "part_id": "login_required@1",
+            "rev_id": "M000011-1"
+          },
+          {
+            "columns": {
+              "user_id": "user_id"
+            },
+            "name": "owner_scope",
+            "operations": [
+              "list",
+              "one",
+              "create",
+              "update",
+              "delete"
+            ],
+            "part_id": "owner_scope@2",
+            "rev_id": "M000013-1"
+          },
+          {
+            "columns": {
+              "created_at": "created_at"
+            },
+            "name": "stamp",
+            "operations": [
+              "list",
+              "one",
+              "create",
+              "update",
+              "delete"
+            ],
+            "part_id": "stamp@2",
+            "rev_id": "M000014-1"
+          }
+        ],
+        "disabled": {}
+      }
+    },
+    "entity_components_sha": "65070983eddaa200806818490ebe4d0a39556d96f9f8f0b265815ad5e9acb773",
+    "entity_sha": "04bda33444ed5b574c8d4c51cc32c1c02bf1fbe754fd25972c09c14442a58678",
+    "entity_text": "实体 todo 待办事项\n  字段 title 文本 必填 标题\n  字段 done 布尔 默认0 是否完成\n结束\n",
+    "extra_root_rev_ids": [],
+    "merged_entity_sha": "cf87bb28b2e9240d9235218bb75dfa36686aa0d973b84caf052d2099244d923d",
+    "merged_entity_text": "实体 todo 待办事项\n  字段 title 文本 必填 标题\n  字段 done 布尔 默认0 是否完成\n  字段 user_id 整数 必填\n  字段 created_at 整数 必填\n结束\n",
+    "package_name": "py"
+  },
+  "locked_files": {
+    "generated": {
+      "model.entity": "cf87bb28b2e9240d9235218bb75dfa36686aa0d973b84caf052d2099244d923d",
+      "py/component_manifest.json": "5d7a793f5b31a9e81a765b7ba21a041a9aadc9b1a905ab06c64343f8d61e1d6c",
+      "py/install.py": "cb461b781e1efcc96f79430f565ff546c4fffdfa4054d39bd2d153cc203ee84d",
+      "py/todo.py": "6055e402c355bb34f7779f9a5b3d3693776e4f75966dbc29f299d4c08aeeb08b"
+    },
+    "shell": {
+      "conftest.py": "9a44c9cd6a9b3760ef42ecf8425dd0a77f88e3b2939fdc2c1982aa6fa6843dea",
+      "py/__init__.py": "73a9fd97a20492254054f2c0c36e9f39ca58bae0b4b6baf8d3dd190456a42bbb",
+      "py/app.py": "fdb58414f5fd24a71fb9d47511ba2c5074a0d09c1e0433a76e7df9edb82a49e3",
+      "py/db.py": "eb8d016f37d55b367464eb27d916a5718f9e2e77d205c0c197bf675b98361457",
+      "py/mount.py": "e91a3cf9171b936729516b22365ebe8876b9825fc38ebbf5e91874f87053a0fa",
+      "py/slots.py": "6ae0b78062591c535ae907bb71c497ade66af990881412edab5d802e63992b9a",
+      "pytest.ini": "a55bc328d5368afc2b80f2ed949dcc5917063d6871d15bda18f0de182ebaf781",
+      "smoke.py": "f73822dc84063c9225dd49b6a10701caa86e4fff4201a2a7e5b01e0ef75ae283"
+    }
+  },
+  "schema": 2,
+  "shell_template_sha": "c37141cf90297a9feedc06deec9b5ea3e1f32c20c05fe217c1a93a9994a86c8b",
+  "slots_api": 2,
+  "standard_parts": [
+    {
+      "files": {
+        "auth_core/1/auth_core/__init__.py": "d52d530e4d6fad7d548048dfa5573101444f2d047628913248dbabd147835bb5"
+      },
+      "part_id": "auth_core@1",
+      "rev_id": "M000002-1"
+    },
+    {
+      "files": {
+        "flask_accounts/2/flask_accounts/BLOCK.json": "bc80e0f6110ad476742b815d0c4af0364d3ea6f37a1547a9f80fc420d76c3faf",
+        "flask_accounts/2/flask_accounts/__init__.py": "a2aa17358423b35c57aafc526ca983a1dbf05794e28cc8661b634c35ec0bc58b",
+        "flask_accounts/2/flask_accounts/templates/login.html": "de3cf7d8f0c84da3bd4ce54c4d76da2c3fdde47dba97c28c90182ca12ec367d1",
+        "flask_accounts/2/flask_accounts/templates/register.html": "6fa457670c7ac53bd097adaf62c9707620016d60c3c0e59616b70c2aad98f1da",
+        "flask_accounts/2/flask_accounts/testing.py": "ab4b65ef82ddc7e298320f55e175f459e463f8460e7f35b44580cbef37e488bf"
+      },
+      "part_id": "flask_accounts@2",
+      "rev_id": "M000006-1"
+    },
+    {
+      "files": {
+        "flask_app/1/flask_app/BLOCK.json": "272ec8b491b888d8f2ebe2d29189bfb59a99782165a4db31adb439fdac31da3b",
+        "flask_app/1/flask_app/__init__.py": "6393114e4e574ccc4a01e5e405d4d1ef488f9fdbb93f168a6b53f2f91549f8fe",
+        "flask_app/1/flask_app/templates/error.html": "ce684aeefbbd32ed8115e568fa7a07d1e001c64b580d8bf4e5e61334545605ab",
+        "flask_app/1/flask_app/testing.py": "6624dfc60d5b25b9eb7c2018389de1af6dfed1438b11c746fe1984e4f8a5abcd"
+      },
+      "part_id": "flask_app@1",
+      "rev_id": "M000004-1"
+    },
+    {
+      "files": {
+        "flask_auth_cookie/1/flask_auth_cookie/__init__.py": "e5367911531a45bdfb490bf1089d7805bd1e2decad5f59e23272ea0d967d819b"
+      },
+      "part_id": "flask_auth_cookie@1",
+      "rev_id": "M000003-1"
+    },
+    {
+      "files": {
+        "login_required/__init__.py": "2957c4fe84147ae9b6bc585b53cf391777dc70e7bc606a6dcf3dc652060f6187"
+      },
+      "part_id": "login_required@1",
+      "rev_id": "M000011-1"
+    },
+    {
+      "files": {
+        "owner_scope/__init__.py": "014ee15ee012879e4adc856e36939f453f408c9bd08aefe2db10eebdfbccd091"
+      },
+      "part_id": "owner_scope@2",
+      "rev_id": "M000013-1"
+    },
+    {
+      "files": {
+        "sqlite_store/1/sqlite_store/__init__.py": "aa0f5d434ed4dc491b27a280d21fafd2157c8ba0d807cef21d266dc285e0ba54"
+      },
+      "part_id": "sqlite_store@1",
+      "rev_id": "M000001-1"
+    },
+    {
+      "files": {
+        "stamp/__init__.py": "2af25e82b30c90f3ea21fb85557e2d6800cf1cede260857adf1919ef0fde7dd3"
+      },
+      "part_id": "stamp@2",
+      "rev_id": "M000014-1"
+    }
+  ]
+}

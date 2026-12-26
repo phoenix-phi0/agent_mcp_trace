@@ -1,0 +1,58 @@
+{
+  "entities": {
+    "todo": {
+      "components": [
+        {
+          "columns": {},
+          "name": "login_required",
+          "operations": [
+            "list",
+            "one",
+            "create",
+            "update",
+            "delete"
+          ],
+          "part_id": "login_required@1"
+        },
+        {
+          "columns": {
+            "user_id": "user_id"
+          },
+          "name": "owner_scope",
+          "operations": [
+            "list",
+            "one",
+            "create",
+            "update",
+            "delete"
+          ],
+          "part_id": "owner_scope@2"
+        },
+        {
+          "columns": {
+            "created_at": "created_at"
+          },
+          "name": "stamp",
+          "operations": [
+            "list",
+            "one",
+            "create",
+            "update",
+            "delete"
+          ],
+          "part_id": "stamp@2"
+        }
+      ],
+      "disabled": {},
+      "operations": [
+        "list",
+        "one",
+        "create",
+        "update",
+        "delete"
+      ],
+      "table": "todo"
+    }
+  },
+  "schema": 1
+}

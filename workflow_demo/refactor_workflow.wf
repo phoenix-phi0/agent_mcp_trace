@@ -1,0 +1,92 @@
+# 代码重构：对 work/{project} 里已有的代码做重构，行为不变。
+# 现状分析（读代码、跑测试记基线）→ 重构方案 → 审查（最多改 2 轮，避免审查员越挑越细把方案改大）
+# → 按成本分配 → 逐项实施 → 回归验收（对照基线：测试数不减、公开接口不变、已有断言没改）
+# → 约定更新：按重构后的代码更新项目的接口约定（architecture 格式；入口读进来的 contract 为空就整理一份）
+# → 约定核对：QA 读代码逐项核对约定和代码（对不上就以代码为准修正约定，最多 2 轮）。入口脚本跑完把 arch 写回 CONTRACT.json
+# 入口脚本另要设：contract（读约定 work/{project}/CONTRACT.json 的结果，没有约定就是空对象）
+角色清单 roster {roles}
+现状分析
+    任务 重构目标：{goal}。技术栈：{stack}。测试命令（以这个为准，跑它记基线）：{test_cmd}
+    角色 REFACTOR_ANALYST
+    格式 refactor_analysis
+    记录 analysis
+重构方案
+    任务 重构方案：按参考文本（现状分析）写重构方案。重构目标：{goal}。行为不变是硬约束
+    文本 analysis
+    角色 ARCHITECT
+    格式 refactor_plan
+    记录 plan
+标记:a
+方案审查
+    任务 审查重构方案（不是接口约定）。重构目标：{goal}。按清单逐项看，另外重点查：每一步是否只做一件事、能否单独验证；keep 有没有漏掉公开接口、错误码顺序、事务和锁结构；有没有夹带新功能或与重构无关的修改。不要提新功能
+    角色 ARCHITECT_GLM
+    文本 plan
+    格式 review
+    记录 discussion
+如果 discussion.decide == 需修改
+    方案修改
+        任务 discussion
+        文本 plan
+        角色 ARCHITECT
+        格式 refactor_plan_revision
+        记录 plan
+    跳转 a 最大 2
+任务分配
+    任务 任务分配（重构）：参考文本是重构方案，按其中的 steps 拆任务，content 按重构写法写，每项的验收里原样写上测试命令：{test_cmd}。技术栈：{stack}。实施预算：{budget}（所有项的 cost 加起来不能超过它）。可用角色：{roster}
+    文本 plan
+    角色 ARCHITECT
+    格式 cost_assignment
+    记录 assignment
+标记:c
+成本合计 spent assignment.tasks 预算 {budget}
+如果 spent.status == 超出
+    分配调整
+        任务 分配调整：上一次的分配超出了实施预算或用了清单外的角色（见参考文本的 not_in_roster），只改 agent，让合计不超过预算、且只用可用角色。可用角色：{roster}
+        文本 spent
+        角色 ARCHITECT
+        格式 cost_assignment
+        记录 assignment
+    跳转 c 最大 2
+存储 task_results analysis
+遍历 task 于 assignment.tasks
+    任务实现
+        任务 task.content
+        角色 task.agent
+        格式 implementation
+        记录 task_result
+    存储 task_results task_result
+标记:b
+测试
+    任务 回归验收（重构，行为不变）：{test_content}。测试命令（以这个为准，不要换成别的）：{test_cmd}。参考文本第一条是重构前的现状分析：baseline 是重构前的测试结果，public_api 是必须原样保留的接口，constraints 是不能动的结构；其余是各项实现记录。必须核对：1 全量测试通过数不少于 baseline 且没有失败（baseline 里原本就失败的除外）；2 public_api 每一项仍按原签名存在；3 constraints 每一条仍成立（看代码）；4 已有测试文件的断言没有被改弱或删除（用 git diff 或对照实现记录里的 changes，只允许改 import）；5 没有新增功能
+    文本 task_results
+    角色 QA_ENGINEER
+    格式 acceptance
+    记录 test_discussion
+如果 test_discussion.decide == 需修改
+    代码修改
+        任务 test_discussion.task
+        角色 ENGINEER
+        格式 implementation
+        记录 task_result
+    跳转 b 最大 3
+约定更新
+    任务 重构已经通过回归验收。按重构后的代码写项目的接口约定（按「整个项目的架构设计」的格式）：以后改这个项目的流程按它来改，工程师只看得到自己模块的约定，所以要写准。参考文本里 contract 是重构前的约定（为空对象说明项目还没有约定：按现状分析、重构方案和实现记录整理一份）；analysis 是重构前的现状分析（public_api 是对外接口，files 是文件）；plan 是重构方案；task_results 是各项实现记录（changes 里写了动了哪些文件）。行为不变是硬约束：public_api 每一项、原约定里每个 provides 的签名、行为、错误都照旧写，不许改；要按新代码更新的是模块划分、files、layout、responsibility、uses（内部调用关系变了就照新代码写）。有原约定时在 changes 里逐条写和原约定比改了什么。项目在 work/{project}，技术栈：{stack}，测试命令：{test_cmd}
+    角色 ARCHITECT
+    文本 contract analysis plan task_results
+    格式 architecture
+    记录 arch
+标记:k
+约定核对
+    任务 约定核对：读 work/{project} 里重构后的代码，逐项核对参考文本里的接口约定 arch 和代码是否一致。只核对，不改任何文件。逐项看：1 每个模块的 files 都存在；2 provides 里每个接口在代码里按约定的签名存在，行为和错误对得上（看代码和测试）；3 uses 写的调用关系代码里真是这样调的，签名和对方 provides 一字不差；4 参考文本 public_api（重构前的对外接口）每一项都还在、写进了某个模块的 provides；5 layout、data_model 和代码一致。对不上的每一处写进 issues（location 写模块名和接口名，problem 写约定写的是什么、代码里是什么、哪个文件，suggestion 写约定该怎么改），有一处就判需修改
+    角色 QA_ENGINEER
+    文本 arch public_api=analysis.analysis.public_api
+    格式 review
+    记录 ccheck
+如果 ccheck.decide == 需修改
+    约定修正
+        任务 按约定核对的意见修正接口约定：参考文本里 ccheck 的 issues 逐条处理。以代码为准（代码是重构后验收过的），但 public_api 和原约定的 provides 不许改成和原来不一样（真不一样说明重构改了行为，在 changes 里写明）。交完整的新版本，changes 里逐条回应
+        角色 ARCHITECT
+        文本 arch ccheck contract
+        格式 architecture
+        记录 arch
+    跳转 k 最大 2

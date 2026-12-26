@@ -1,0 +1,25 @@
+{
+  "type": "object",
+  "description": "按已发布蓝图设计实体和专用件，蓝图已覆盖的功能直接复用",
+  "additionalProperties": false,
+  "required": ["entities", "extra_roots", "parts"],
+  "properties": {
+    "entities": {"type": "string", "minLength": 1, "description": "完整实体 DSL 文本，可含多个实体"},
+    "extra_roots": {"type": "array", "items": {"type": "string", "minLength": 1}},
+    "parts": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["slot", "name", "spec", "paths"],
+        "properties": {
+          "slot": {"type": "string", "minLength": 1, "description": "蓝图预留位 id 或新增"},
+          "name": {"type": "string", "minLength": 1},
+          "spec": {"type": "string", "minLength": 1},
+          "paths": {"type": "array", "items": {"type": "string", "minLength": 1}, "description": "相对项目的归属路径；预留位可使用默认路径"}
+        }
+      }
+    },
+    "affected_modules": {"type": "array", "items": {"type": "string", "minLength": 1}, "description": "可选，只在蓝图缺陷退路里写：依赖被改实体或组件、需要重跑的专用件模块名"}
+  }
+}

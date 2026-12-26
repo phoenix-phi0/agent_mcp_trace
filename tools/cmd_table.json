@@ -1,0 +1,2726 @@
+{
+  "callers": {
+    "tool_call": {
+      "levels": [
+        "read",
+        "write",
+        "service"
+      ]
+    },
+    "workflow": {
+      "levels": [
+        "read"
+      ],
+      "allow": [
+        "run_test",
+        "test_at_head",
+        "test_report",
+        "locate",
+        "probe",
+        "blame_change",
+        "git_mark",
+        "git_stage_mine",
+        "wt_add",
+        "dir_test",
+        "staged_test",
+        "build_task_prompt",
+        "fe_scan",
+        "fe_interact",
+        "fe_verify",
+        "fe_serve",
+        "exprun_manifest_build",
+        "exprun_manifest_verify",
+        "exprun_preflight",
+        "exprun_prereg_check",
+        "exprun_status",
+        "exprun_watch",
+        "exprun_ledger",
+        "exprun_confirm",
+        "exprun_submit",
+        "exprun_retry",
+        "exprun_fetch",
+        "exprun_stop",
+        "blueprint_show",
+        "blueprint_assemble",
+        "blueprint_check",
+        "part_plan_check",
+        "part_lookup",
+        "part_assemble",
+        "part_gate",
+        "part_declare"
+      ]
+    },
+    "small_model": {
+      "levels": [
+        "read"
+      ],
+      "allow": [
+        "run_test",
+        "dir_test",
+        "test_report",
+        "locate",
+        "probe",
+        "blame_change",
+        "exprun_manifest_build",
+        "exprun_manifest_verify",
+        "exprun_preflight",
+        "exprun_prereg_check",
+        "exprun_status",
+        "exprun_watch",
+        "exprun_ledger",
+        "exprun_fetch"
+      ]
+    }
+  },
+  "commands": [
+    {
+      "name": "check_evidence",
+      "level": "read",
+      "doc": "抽查依据：按记录里每条「出处（文件:行）」读原文核对，最后一行 JSON 列出对不上的；敏感文件不读",
+      "params": {
+        "dir": {
+          "type": "path",
+          "required": true,
+          "roots": [
+            "${AGENT_MCP_WORKROOT}"
+          ],
+          "glob": "*",
+          "deny": [
+            "*/.git/*",
+            "*/.config/*",
+            "*/.codex/*",
+            "*/.claude/*"
+          ]
+        },
+        "record": {
+          "type": "text",
+          "required": true,
+          "max_len": 60000
+        }
+      },
+      "cwd": "${AGENT_MCP_ROOT}",
+      "steps": [
+        "python3 ${AGENT_MCP_ROOT}/scripts/cmd/wf_tools.py evidence {dir} {record}"
+      ],
+      "mode": "sync",
+      "timeout": 60,
+      "max_output": 60000
+    },
+    {
+      "name": "compare_failures",
+      "level": "read",
+      "doc": "对照失败：基线（用例名列表或基线核对结果）和现在（列表或测试输出），分成新挂、原来就挂、修好了；认不出用例名但测试没过时，按 name（测试路径）记一个失败项；有新挂退出码 1",
+      "params": {
+        "base": {
+          "type": "text",
+          "required": true,
+          "max_len": 60000
+        },
+        "now": {
+          "type": "text",
+          "required": true,
+          "max_len": 200000
+        },
+        "name": {
+          "type": "text",
+          "max_len": 200,
+          "default": "",
+          "pattern": "[\\w./:-]*"
+        }
+      },
+      "cwd": "${AGENT_MCP_ROOT}",
+      "steps": [
+        "python3 ${AGENT_MCP_ROOT}/scripts/cmd/wf_tools.py failures {base} {now} {name}"
+      ],
+      "mode": "sync",
+      "timeout": 60,
+      "max_output": 60000
+    },
+    {
+      "name": "git_mark",
+      "level": "write",
+      "doc": "记起点：用 git stash create 记下工作区和暂存区现在的样子（不动文件），返回起点编号",
+      "params": {
+        "repo": {
+          "type": "path",
+          "roots": [
+            "${AGENT_MCP_WORKROOT}"
+          ],
+          "glob": "*",
+          "default": "${AGENT_MCP_ROOT}",
+          "deny": [
+            "*/.git/*",
+            "*/.config/*",
+            "*/.codex/*",
+            "*/.claude/*"
+          ]
+        }
+      },
+      "cwd": "${AGENT_MCP_ROOT}",
+      "steps": [
+        "python3 ${AGENT_MCP_ROOT}/scripts/cmd/wf_tools.py mark {repo}"
+      ],
+      "mode": "sync",
+      "timeout": 60,
+      "max_output": 60000
+    },
+    {
+      "name": "git_mine",
+      "level": "read",
+      "doc": "我的改动：起点以来的改动按允许清单分成我的、范围外、归属不明；有范围外或归属不明退出码 1",
+      "params": {
+        "repo": {
+          "type": "path",
+          "roots": [
+            "${AGENT_MCP_WORKROOT}"
+          ],
+          "glob": "*",
+          "default": "${AGENT_MCP_ROOT}",
+          "deny": [
+            "*/.git/*",
+            "*/.config/*",
+            "*/.codex/*",
+            "*/.claude/*"
+          ]
+        },
+        "mark": {
+          "type": "text",
+          "required": true,
+          "pattern": "[0-9]{8}-[0-9]{6}-[0-9a-f]{6}"
+        },
+        "allow": {
+          "type": "text_list",
+          "required": true,
+          "max_items": 100,
+          "max_len": 200,
+          "pattern": "(?!.*\\.\\.)[\\w.*?/\\[\\]@+-]{1,200}"
+        }
+      },
+      "cwd": "${AGENT_MCP_ROOT}",
+      "steps": [
+        "python3 ${AGENT_MCP_ROOT}/scripts/cmd/wf_tools.py mine {repo} {mark} {allow}"
+      ],
+      "mode": "sync",
+      "timeout": 60,
+      "max_output": 60000
+    },
+    {
+      "name": "git_stage_mine",
+      "level": "write",
+      "doc": "暂存我的改动：只把起点以来、允许清单里的改动放进暂存区；先查密钥，归属不明或补丁冲突就一个都不放",
+      "params": {
+        "repo": {
+          "type": "path",
+          "roots": [
+            "${AGENT_MCP_WORKROOT}"
+          ],
+          "glob": "*",
+          "default": "${AGENT_MCP_ROOT}",
+          "deny": [
+            "*/.git/*",
+            "*/.config/*",
+            "*/.codex/*",
+            "*/.claude/*"
+          ]
+        },
+        "mark": {
+          "type": "text",
+          "required": true,
+          "pattern": "[0-9]{8}-[0-9]{6}-[0-9a-f]{6}"
+        },
+        "allow": {
+          "type": "text_list",
+          "required": true,
+          "max_items": 100,
+          "max_len": 200,
+          "pattern": "(?!.*\\.\\.)[\\w.*?/\\[\\]@+-]{1,200}"
+        }
+      },
+      "cwd": "${AGENT_MCP_ROOT}",
+      "steps": [
+        "python3 ${AGENT_MCP_ROOT}/scripts/cmd/wf_tools.py stage {repo} {mark} {allow}"
+      ],
+      "mode": "sync",
+      "timeout": 120,
+      "max_output": 60000
+    },
+    {
+      "name": "secret_scan",
+      "level": "read",
+      "doc": "查密钥：查仓库里这些文件有没有像密钥、令牌的内容，只报文件、行号和类别，不打印内容",
+      "params": {
+        "repo": {
+          "type": "path",
+          "roots": [
+            "${AGENT_MCP_WORKROOT}"
+          ],
+          "glob": "*",
+          "default": "${AGENT_MCP_ROOT}",
+          "deny": [
+            "*/.git/*",
+            "*/.config/*",
+            "*/.codex/*",
+            "*/.claude/*"
+          ]
+        },
+        "paths": {
+          "type": "text_list",
+          "required": true,
+          "max_items": 200,
+          "max_len": 200,
+          "pattern": "(?!.*\\.\\.)[\\w./@+-]{1,200}"
+        }
+      },
+      "cwd": "${AGENT_MCP_ROOT}",
+      "steps": [
+        "python3 ${AGENT_MCP_ROOT}/scripts/cmd/wf_tools.py secrets {repo} {paths}"
+      ],
+      "mode": "sync",
+      "timeout": 60,
+      "max_output": 60000
+    },
+    {
+      "name": "expect_text",
+      "level": "read",
+      "doc": "输出对正则：text 里有没有匹配 pattern 的内容（多行模式）；没有退出码 1",
+      "params": {
+        "text": {
+          "type": "text",
+          "required": true,
+          "max_len": 200000
+        },
+        "pattern": {
+          "type": "text",
+          "required": true,
+          "max_len": 500
+        }
+      },
+      "cwd": "${AGENT_MCP_ROOT}",
+      "steps": [
+        "python3 ${AGENT_MCP_ROOT}/scripts/cmd/wf_tools.py expect {text} {pattern}"
+      ],
+      "mode": "sync",
+      "timeout": 30,
+      "max_output": 60000
+    },
+    {
+      "name": "file_size",
+      "level": "read",
+      "doc": "文件或目录的大小（字节）对照上限；超了退出码 1",
+      "params": {
+        "path": {
+          "type": "path",
+          "required": true,
+          "roots": [
+            "${AGENT_MCP_WORKROOT}"
+          ],
+          "glob": "*",
+          "deny": [
+            "*/.git/*",
+            "*/.config/*",
+            "*/.codex/*",
+            "*/.claude/*"
+          ]
+        },
+        "max_bytes": {
+          "type": "int",
+          "required": true,
+          "min": 0,
+          "max": 1099511627776
+        }
+      },
+      "cwd": "${AGENT_MCP_ROOT}",
+      "steps": [
+        "python3 ${AGENT_MCP_ROOT}/scripts/cmd/wf_tools.py size {path} {max_bytes}"
+      ],
+      "mode": "sync",
+      "timeout": 60,
+      "max_output": 60000
+    },
+    {
+      "name": "exp_check",
+      "level": "read",
+      "doc": "实验流程的规矩检查（只读）：before 判线/碰留出数据前要有已冻结的 PREREG 且 sha256 没变、留出集每轮只评一次、标了不花钱却有费用；after 输出文件都在、结果和输出里没有凭证、冻结步算 PREREG 的 sha256、判线按 PREREG 公式复算；text 只查凭证。最后一行 JSON 的 violations 是违规，problems 是可返工的毛病；有任一项退出码 1",
+      "params": {
+        "stage": {
+          "type": "enum",
+          "values": [
+            "before",
+            "after",
+            "text"
+          ],
+          "required": true
+        },
+        "dir": {
+          "type": "path",
+          "required": true,
+          "roots": [
+            "${AGENT_MCP_WORKROOT}"
+          ],
+          "glob": "*",
+          "deny": [
+            "*/.git/*",
+            "*/.config/*",
+            "*/.codex/*",
+            "*/.claude/*"
+          ]
+        },
+        "step": {
+          "type": "text",
+          "max_len": 20000,
+          "default": "{}"
+        },
+        "frozen": {
+          "type": "text",
+          "max_len": 20000,
+          "default": "[]"
+        },
+        "holdouts": {
+          "type": "text",
+          "max_len": 20000,
+          "default": "[]"
+        },
+        "round": {
+          "type": "text",
+          "max_len": 40,
+          "default": "",
+          "pattern": "[A-Za-z0-9_.-]{0,40}"
+        },
+        "result": {
+          "type": "text",
+          "max_len": 200000,
+          "default": "{}"
+        }
+      },
+      "cwd": "${AGENT_MCP_ROOT}",
+      "steps": [
+        "python3 ${AGENT_MCP_ROOT}/scripts/cmd/exp_tools.py check {stage} {dir} {step} {frozen} {holdouts} {round} {result}"
+      ],
+      "mode": "sync",
+      "timeout": 60,
+      "max_output": 60000
+    },
+    {
+      "name": "wt_add",
+      "level": "write",
+      "doc": "开 git 工作树：在 workflow_demo/work 下给仓库开一份只有提交过的文件的副本（分支 wf/<目录名>，从 HEAD 开）；已经开过就接着用",
+      "params": {
+        "repo": {
+          "type": "path",
+          "roots": [
+            "${AGENT_MCP_WORKROOT}"
+          ],
+          "glob": "*",
+          "default": "${AGENT_MCP_ROOT}",
+          "deny": [
+            "*/.git/*",
+            "*/.config/*",
+            "*/.codex/*",
+            "*/.claude/*"
+          ]
+        },
+        "path": {
+          "type": "path",
+          "required": true,
+          "roots": [
+            "${AGENT_MCP_ROOT}/workflow_demo/work",
+            "${AGENT_MCP_ROOT}/data/tmp"
+          ],
+          "glob": "*",
+          "deny": [
+            "*/.git/*",
+            "*/.config/*",
+            "*/.codex/*",
+            "*/.claude/*"
+          ]
+        }
+      },
+      "cwd": "${AGENT_MCP_ROOT}",
+      "steps": [
+        "python3 ${AGENT_MCP_ROOT}/scripts/cmd/wf_tools.py wt_add {repo} {path}"
+      ],
+      "mode": "sync",
+      "timeout": 120,
+      "max_output": 60000
+    },
+    {
+      "name": "dir_test",
+      "level": "write",
+      "doc": "在子项目或工作树目录里跑测试（支持单文件或目录，优先用目录自带 .venv，pytest 用例自动走 pytest -q）；输出最后一行 EXIT=退出码",
+      "params": {
+        "dir": {
+          "type": "path",
+          "required": true,
+          "roots": [
+            "${AGENT_MCP_ROOT}/workflow_demo/work",
+            "${AGENT_MCP_ROOT}/data/tmp"
+          ],
+          "glob": "*",
+          "deny": [
+            "*/.git/*",
+            "*/.config/*",
+            "*/.codex/*",
+            "*/.claude/*"
+          ]
+        },
+        "path": {
+          "type": "text",
+          "required": true,
+          "max_len": 200,
+          "pattern": "(?!.*\\.\\.)[A-Za-z0-9_][A-Za-z0-9_./-]{0,199}"
+        },
+        "limit": {
+          "type": "int",
+          "min": 1,
+          "max": 200,
+          "default": 40
+        }
+      },
+      "cwd": "${AGENT_MCP_ROOT}",
+      "steps": [
+        "python3 ${AGENT_MCP_ROOT}/scripts/cmd/wf_tools.py dir_test {dir} {path} {limit}"
+      ],
+      "mode": "sync",
+      "timeout": 170,
+      "max_output": 60000
+    },
+    {
+      "name": "staged_test",
+      "level": "write",
+      "doc": "把暂存区（from=staged）或 HEAD（from=head）检出到临时目录，在那里跑一个测试（支持子项目测试文件或目录），跑完删掉；输出最后一行 EXIT=退出码",
+      "params": {
+        "repo": {
+          "type": "path",
+          "roots": [
+            "${AGENT_MCP_WORKROOT}"
+          ],
+          "glob": "*",
+          "default": "${AGENT_MCP_ROOT}",
+          "deny": [
+            "*/.git/*",
+            "*/.config/*",
+            "*/.codex/*",
+            "*/.claude/*"
+          ]
+        },
+        "path": {
+          "type": "text",
+          "required": true,
+          "max_len": 200,
+          "pattern": "(?!.*\\.\\.)[A-Za-z0-9_][A-Za-z0-9_./-]{0,199}"
+        },
+        "from": {
+          "type": "enum",
+          "values": [
+            "staged",
+            "head"
+          ],
+          "default": "staged"
+        },
+        "limit": {
+          "type": "int",
+          "min": 1,
+          "max": 200,
+          "default": 40
+        }
+      },
+      "cwd": "${AGENT_MCP_ROOT}",
+      "steps": [
+        "python3 ${AGENT_MCP_ROOT}/scripts/cmd/wf_tools.py staged_test {repo} {path} {from} {limit}"
+      ],
+      "mode": "sync",
+      "timeout": 170,
+      "max_output": 60000
+    },
+    {
+      "name": "run_test",
+      "level": "write",
+      "doc": "运行指定测试；超过 170 秒的测试用 job 启动",
+      "params": {
+        "path": {
+          "type": "path",
+          "required": true,
+          "glob": "tests/**/*.py"
+        },
+        "limit": {
+          "type": "int",
+          "min": 1,
+          "max": 200,
+          "default": 40
+        },
+        "case": {
+          "type": "text",
+          "max_len": 200,
+          "pattern": "[A-Za-z_][A-Za-z0-9_.]*"
+        }
+      },
+      "cwd": "${AGENT_MCP_ROOT}",
+      "steps": [
+        "set -- {case}; [ -n \"$1\" ] || shift; printf \"LOG=%s\\n\" {log}; .venv/bin/python {path} \"$@\" > {log} 2>&1; rc=$?; printf \"EXIT=%s\\n\" \"$rc\" >> {log}; tail -n {limit} {log}; exit \"$rc\""
+      ],
+      "mode": "sync",
+      "timeout": 170
+    },
+    {
+      "name": "git_snapshot",
+      "level": "read",
+      "doc": "查看 Git 状态",
+      "params": {
+        "paths": {
+          "type": "path_list",
+          "glob": "*",
+          "default": []
+        }
+      },
+      "cwd": "${AGENT_MCP_ROOT}",
+      "steps": [
+        "git rev-parse HEAD && git branch --show-current && git status --short | grep -v \"^?? \" || true",
+        "git diff --stat -- {paths}"
+      ],
+      "mode": "sync",
+      "timeout": 60
+    },
+    {
+      "name": "git_commit",
+      "level": "write",
+      "doc": "提交指定文件",
+      "params": {
+        "paths": {
+          "type": "path_list",
+          "required": true,
+          "glob": "*"
+        },
+        "text": {
+          "type": "text",
+          "required": true,
+          "max_len": 200
+        },
+        "push": {
+          "type": "bool",
+          "default": false
+        }
+      },
+      "cwd": "${AGENT_MCP_ROOT}",
+      "steps": [
+        "git add -- {paths}",
+        "git commit --cleanup=verbatim -m {text} -- {paths}",
+        "if {push}; then git push origin HEAD; fi"
+      ],
+      "mode": "sync",
+      "timeout": 60
+    },
+    {
+      "name": "restart_check",
+      "level": "service",
+      "doc": "重启服务并检查端口",
+      "params": {
+        "unit": {
+          "type": "enum",
+          "required": true,
+          "values": [
+            "ali-trace.service"
+          ]
+        },
+        "port": {
+          "type": "int",
+          "default": 8765,
+          "min": 1,
+          "max": 65535
+        },
+        "compile": {
+          "type": "path",
+          "glob": "tools/**/*.py"
+        }
+      },
+      "cwd": "${AGENT_MCP_ROOT}",
+      "steps": [
+        "if [ -n {compile} ]; then .venv/bin/python -m py_compile {compile}; fi",
+        "systemctl restart {unit}",
+        "sleep 6; printf \"ACTIVE=%s\\n\" \"$(systemctl is-active {unit})\"; printf \"LISTEN=%s\\n\" \"$(ss -ltn | grep -cE ':{port}[[:space:]]' || true)\""
+      ],
+      "mode": "sync",
+      "timeout": 60
+    },
+    {
+      "name": "tail_log",
+      "level": "read",
+      "doc": "查看过滤敏感行的日志",
+      "params": {
+        "path": {
+          "type": "path",
+          "required": true,
+          "roots": [
+            "${AGENT_MCP_ROOT}/data/tmp",
+            "/tmp"
+          ],
+          "glob": [
+            "*.log",
+            "*.txt",
+            "*.json",
+            "*.jsonl"
+          ]
+        },
+        "limit": {
+          "type": "int",
+          "min": 1,
+          "max": 400,
+          "default": 60
+        }
+      },
+      "cwd": "${AGENT_MCP_ROOT}",
+      "steps": [
+        "test -f {path} && test -r {path}",
+        "cat -- {path}; true"
+      ],
+      "mode": "sync",
+      "timeout": 60,
+      "limit_mode": "tail",
+      "redact": true
+    },
+    {
+      "name": "job",
+      "level": "read",
+      "doc": "后台任务",
+      "params": {
+        "action": {
+          "type": "enum",
+          "required": true,
+          "values": [
+            "start",
+            "status",
+            "result",
+            "list",
+            "cancel"
+          ]
+        },
+        "command": {
+          "type": "text",
+          "max_len": 100
+        },
+        "args": {
+          "type": "object"
+        },
+        "job": {
+          "type": "text",
+          "max_len": 32
+        }
+      },
+      "cwd": "${AGENT_MCP_ROOT}",
+      "steps": [],
+      "mode": "job",
+      "timeout": 60
+    },
+    {
+      "name": "git_diff",
+      "level": "read",
+      "doc": "查看工作区改动",
+      "params": {
+        "paths": {
+          "type": "path_list",
+          "glob": "*",
+          "default": []
+        },
+        "limit": {
+          "type": "int",
+          "min": 1,
+          "max": 800,
+          "default": 200
+        }
+      },
+      "cwd": "${AGENT_MCP_ROOT}",
+      "steps": [
+        "git diff -- {paths} | head -n 200000"
+      ],
+      "mode": "sync",
+      "timeout": 60,
+      "limit_mode": "head",
+      "truncate": "head"
+    },
+    {
+      "name": "git_push",
+      "level": "write",
+      "doc": "把当前分支推送到 origin；先显示领先几个提交",
+      "params": {},
+      "cwd": "${AGENT_MCP_ROOT}",
+      "steps": [
+        "bash ${AGENT_MCP_ROOT}/scripts/cmd/git_push.sh"
+      ],
+      "mode": "sync",
+      "timeout": 120
+    },
+    {
+      "name": "grep",
+      "level": "read",
+      "doc": "按固定字符串搜索文件",
+      "params": {
+        "text": {
+          "type": "text",
+          "required": true,
+          "max_len": 200
+        },
+        "path": {
+          "type": "path",
+          "roots": [
+            "${AGENT_MCP_WORKROOT}"
+          ],
+          "glob": "*",
+          "default": "${AGENT_MCP_ROOT}"
+        },
+        "name": {
+          "type": "text",
+          "max_len": 60,
+          "pattern": "[A-Za-z0-9_.*?][A-Za-z0-9_.*?-]*",
+          "default": "*"
+        },
+        "limit": {
+          "type": "int",
+          "min": 1,
+          "max": 300,
+          "default": 80
+        }
+      },
+      "cwd": "${AGENT_MCP_ROOT}",
+      "steps": [
+        "grep -rnIF --include={name} --exclude-dir=.git --exclude-dir=.venv --exclude-dir=node_modules --exclude-dir=__pycache__ --exclude=config.json -e {text} -- {path} | head -n 200000"
+      ],
+      "mode": "sync",
+      "timeout": 60,
+      "limit_mode": "head",
+      "redact": true,
+      "max_output": 16000,
+      "truncate": "head"
+    },
+    {
+      "name": "find",
+      "level": "read",
+      "doc": "按名称查找文件或目录",
+      "params": {
+        "path": {
+          "type": "path",
+          "roots": [
+            "${AGENT_MCP_WORKROOT}"
+          ],
+          "glob": "*",
+          "default": "${AGENT_MCP_ROOT}"
+        },
+        "name": {
+          "type": "text",
+          "max_len": 80,
+          "pattern": "[A-Za-z0-9_.*?\\[\\]][A-Za-z0-9_.*?\\[\\]-]*",
+          "default": "*"
+        },
+        "depth": {
+          "type": "int",
+          "min": 1,
+          "max": 8,
+          "default": 4
+        },
+        "limit": {
+          "type": "int",
+          "min": 1,
+          "max": 300,
+          "default": 100
+        }
+      },
+      "cwd": "${AGENT_MCP_ROOT}",
+      "steps": [
+        "find {path} -maxdepth {depth} -name {name} -not -path '*/.git/*' -not -path '*/.venv/*' -not -path '*/__pycache__/*' -not -path '*/node_modules/*' -printf '%T@ %TY-%Tm-%Td %TH:%TM %8s %p\\n' | sort -rn | head -n 200000 | cut -d' ' -f2-"
+      ],
+      "mode": "sync",
+      "timeout": 60,
+      "limit_mode": "head",
+      "max_output": 16000,
+      "truncate": "head"
+    },
+    {
+      "name": "ps_check",
+      "level": "read",
+      "doc": "查看匹配的进程",
+      "params": {
+        "text": {
+          "type": "text",
+          "required": true,
+          "max_len": 100
+        }
+      },
+      "cwd": "${AGENT_MCP_ROOT}",
+      "steps": [
+        "ps -eo pid,etimes,args | grep -F -e {text} | grep -v 'grep -F' | head -n 30"
+      ],
+      "mode": "sync",
+      "timeout": 60,
+      "redact": true
+    },
+    {
+      "name": "batch_jobs",
+      "level": "read",
+      "doc": "列出队列最近的任务",
+      "params": {
+        "queue": {
+          "type": "enum",
+          "required": true,
+          "values": [
+            "gsbatch",
+            "cxbatch",
+            "cbatch",
+            "mbatch",
+            "gbatch",
+            "obatch",
+            "zbatch"
+          ]
+        },
+        "limit": {
+          "type": "int",
+          "min": 1,
+          "max": 20,
+          "default": 10
+        }
+      },
+      "cwd": "${AGENT_MCP_ROOT}",
+      "steps": [
+        ".venv/bin/python -B -c 'import importlib,sys,json; print(json.dumps(importlib.import_module(\"tools.\" + sys.argv[1]).jobs(int(sys.argv[2])), ensure_ascii=False))' {queue} {limit}"
+      ],
+      "mode": "sync",
+      "timeout": 60
+    },
+    {
+      "name": "batch_status",
+      "level": "read",
+      "doc": "查看批量任务详情",
+      "params": {
+        "queue": {
+          "type": "enum",
+          "required": true,
+          "values": [
+            "gsbatch",
+            "cxbatch",
+            "cbatch",
+            "mbatch",
+            "gbatch",
+            "obatch",
+            "zbatch"
+          ]
+        },
+        "job": {
+          "type": "text",
+          "required": true,
+          "pattern": "[0-9]{8}-[0-9]{6}-[0-9a-f]+"
+        }
+      },
+      "cwd": "${AGENT_MCP_ROOT}",
+      "steps": [
+        ".venv/bin/python -B -c 'import importlib,sys,json; print(json.dumps(importlib.import_module(\"tools.\" + sys.argv[1]).status(sys.argv[2]), ensure_ascii=False, indent=1))' {queue} {job}; true"
+      ],
+      "mode": "sync",
+      "timeout": 60,
+      "redact": true
+    },
+    {
+      "name": "run_all",
+      "level": "write",
+      "doc": "运行全量回归，须用 job 启动",
+      "params": {},
+      "cwd": "${AGENT_MCP_ROOT}",
+      "steps": [
+        "bash tests/run_all.sh > {log} 2>&1; rc=$?; printf \"EXIT=%s\\n\" \"$rc\" >> {log}; grep -E \"失败|FAIL\" {log} | head -n 40; tail -n 15 {log}; exit \"$rc\""
+      ],
+      "mode": "job_only",
+      "timeout": 60,
+      "job_timeout": 3600
+    },
+    {
+      "name": "show",
+      "level": "read",
+      "doc": "查看带行号的文件内容",
+      "params": {
+        "path": {
+          "type": "path",
+          "roots": [
+            "${AGENT_MCP_WORKROOT}"
+          ],
+          "glob": "*",
+          "deny": [
+            "*/.git/*",
+            "*.env",
+            "*.key",
+            "*.pem",
+            "*/config.json",
+            "*/.config/*",
+            "*id_rsa*",
+            "*/.codex/*",
+            "*/.claude/*"
+          ]
+        },
+        "start": {
+          "type": "int",
+          "min": 1,
+          "max": 10000000,
+          "default": 1
+        },
+        "limit": {
+          "type": "int",
+          "min": 1,
+          "max": 2000,
+          "default": 400
+        },
+        "paths": {
+          "type": "path_list",
+          "roots": [
+            "${AGENT_MCP_WORKROOT}"
+          ],
+          "glob": "*",
+          "deny": [
+            "*/.git/*",
+            "*.env",
+            "*.key",
+            "*.pem",
+            "*/config.json",
+            "*/.config/*",
+            "*id_rsa*",
+            "*/.codex/*",
+            "*/.claude/*"
+          ],
+          "default": []
+        }
+      },
+      "cwd": "${AGENT_MCP_ROOT}",
+      "steps": [
+        "python3 ${AGENT_MCP_ROOT}/scripts/cmd/show.py {start} {limit} {paths}"
+      ],
+      "mode": "sync",
+      "timeout": 60,
+      "redact": true,
+      "max_output": 40000,
+      "truncate": "head"
+    },
+    {
+      "name": "git_log",
+      "level": "read",
+      "doc": "查看提交历史",
+      "params": {
+        "range": {
+          "type": "enum",
+          "values": [
+            "head",
+            "ahead",
+            "behind"
+          ],
+          "default": "head"
+        },
+        "limit": {
+          "type": "int",
+          "min": 1,
+          "max": 50,
+          "default": 10
+        },
+        "paths": {
+          "type": "path_list",
+          "glob": "*",
+          "default": []
+        }
+      },
+      "cwd": "${AGENT_MCP_ROOT}",
+      "steps": [
+        "bash ${AGENT_MCP_ROOT}/scripts/cmd/git_log.sh {range} {limit} {paths}"
+      ],
+      "mode": "sync",
+      "timeout": 60
+    },
+    {
+      "name": "git_sync",
+      "level": "write",
+      "doc": "取回并变基同步当前分支",
+      "params": {},
+      "cwd": "${AGENT_MCP_ROOT}",
+      "steps": [
+        "bash ${AGENT_MCP_ROOT}/scripts/cmd/git_sync.sh"
+      ],
+      "mode": "sync",
+      "timeout": 120
+    },
+    {
+      "name": "test_at_head",
+      "level": "write",
+      "doc": "在已提交代码副本中运行测试；超过 170 秒的测试用 job",
+      "params": {
+        "path": {
+          "type": "path",
+          "required": true,
+          "glob": "tests/**/*.py"
+        },
+        "paths": {
+          "type": "path_list",
+          "glob": "*",
+          "default": []
+        },
+        "limit": {
+          "type": "int",
+          "min": 1,
+          "max": 200,
+          "default": 40
+        }
+      },
+      "cwd": "${AGENT_MCP_ROOT}",
+      "steps": [
+        "bash ${AGENT_MCP_ROOT}/scripts/cmd/test_at_head.sh {path} {limit} {paths}"
+      ],
+      "mode": "sync",
+      "timeout": 170
+    },
+    {
+      "name": "test_report",
+      "level": "write",
+      "doc": "运行测试并报告失败：用例、异常、出错的文件行和前后代码",
+      "params": {
+        "path": {
+          "type": "path",
+          "required": true,
+          "glob": "tests/**/*.py"
+        },
+        "case": {
+          "type": "text",
+          "max_len": 200,
+          "pattern": "[A-Za-z_][A-Za-z0-9_.]*"
+        },
+        "limit": {
+          "type": "int",
+          "min": 1,
+          "max": 20,
+          "default": 5
+        }
+      },
+      "cwd": "${AGENT_MCP_ROOT}",
+      "steps": [
+        ".venv/bin/python -B tools/dbg.py test_report {path} --case {case} --limit {limit}"
+      ],
+      "mode": "sync",
+      "timeout": 170
+    },
+    {
+      "name": "locate",
+      "level": "write",
+      "doc": "故障定位：按通过与失败用例的覆盖差异给代码行排可疑度",
+      "params": {
+        "path": {
+          "type": "path",
+          "required": true,
+          "glob": "tests/**/*.py"
+        },
+        "paths": {
+          "type": "path_list",
+          "glob": "*",
+          "default": []
+        },
+        "limit": {
+          "type": "int",
+          "min": 1,
+          "max": 50,
+          "default": 10
+        }
+      },
+      "cwd": "${AGENT_MCP_ROOT}",
+      "steps": [
+        ".venv/bin/python -B tools/dbg.py locate {path} --limit {limit} --paths {paths}"
+      ],
+      "mode": "sync",
+      "timeout": 170
+    },
+    {
+      "name": "probe",
+      "level": "write",
+      "doc": "运行测试，在 at（相对路径:行号）处记录 exprs 各表达式的值",
+      "params": {
+        "path": {
+          "type": "path",
+          "required": true,
+          "glob": "tests/**/*.py"
+        },
+        "at": {
+          "type": "text_list",
+          "required": true,
+          "max_items": 8,
+          "max_len": 200,
+          "pattern": "/?[A-Za-z0-9_][A-Za-z0-9_./-]*:[0-9]{1,7}"
+        },
+        "exprs": {
+          "type": "text_list",
+          "required": true,
+          "max_items": 8,
+          "max_len": 200
+        },
+        "case": {
+          "type": "text",
+          "max_len": 200,
+          "pattern": "[A-Za-z_][A-Za-z0-9_.]*"
+        },
+        "limit": {
+          "type": "int",
+          "min": 1,
+          "max": 100,
+          "default": 20
+        }
+      },
+      "cwd": "${AGENT_MCP_ROOT}",
+      "steps": [
+        ".venv/bin/python -B tools/dbg.py probe {path} --case {case} --limit {limit} --at {at} --exprs {exprs}"
+      ],
+      "mode": "sync",
+      "timeout": 170
+    },
+    {
+      "name": "blame_change",
+      "level": "write",
+      "doc": "差异调试：找出让测试失败的最小一组未提交改动；慢的用 job 启动",
+      "params": {
+        "path": {
+          "type": "path",
+          "required": true,
+          "glob": "tests/**/*.py"
+        },
+        "case": {
+          "type": "text",
+          "max_len": 200,
+          "pattern": "[A-Za-z_][A-Za-z0-9_.]*"
+        },
+        "paths": {
+          "type": "path_list",
+          "glob": "*",
+          "default": []
+        },
+        "runs": {
+          "type": "int",
+          "min": 4,
+          "max": 200,
+          "default": 40
+        }
+      },
+      "cwd": "${AGENT_MCP_ROOT}",
+      "steps": [
+        ".venv/bin/python -B tools/dbg.py blame_change {path} --case {case} --runs {runs} --paths {paths}"
+      ],
+      "mode": "sync",
+      "timeout": 170,
+      "job_timeout": 3600
+    },
+    {
+      "name": "exp_list",
+      "level": "read",
+      "doc": "查看实验及最近运行",
+      "params": {
+        "limit": {
+          "type": "int",
+          "min": 1,
+          "max": 20,
+          "default": 3
+        }
+      },
+      "cwd": "${AGENT_MCP_ROOT}",
+      "steps": [
+        "bash ${AGENT_MCP_ROOT}/scripts/cmd/exp.sh list --recent {limit}"
+      ],
+      "mode": "sync",
+      "timeout": 60,
+      "redact": true,
+      "truncate": "head"
+    },
+    {
+      "name": "exp_status",
+      "level": "read",
+      "doc": "查看运行状态",
+      "params": {
+        "run": {
+          "type": "text",
+          "required": true,
+          "pattern": "[a-z0-9][a-z0-9_-]{0,39}-[0-9]{4,}"
+        }
+      },
+      "cwd": "${AGENT_MCP_ROOT}",
+      "steps": [
+        "bash ${AGENT_MCP_ROOT}/scripts/cmd/exp.sh status {run}"
+      ],
+      "mode": "sync",
+      "timeout": 60,
+      "redact": true,
+      "truncate": "head"
+    },
+    {
+      "name": "exp_wait",
+      "level": "read",
+      "doc": "等待运行结束或超时",
+      "params": {
+        "run": {
+          "type": "text",
+          "required": true,
+          "pattern": "[a-z0-9][a-z0-9_-]{0,39}-[0-9]{4,}"
+        },
+        "wait": {
+          "type": "int",
+          "min": 1,
+          "max": 150,
+          "default": 120
+        }
+      },
+      "cwd": "${AGENT_MCP_ROOT}",
+      "steps": [
+        "bash ${AGENT_MCP_ROOT}/scripts/cmd/exp.sh wait {run} --timeout {wait}"
+      ],
+      "mode": "sync",
+      "timeout": 170,
+      "redact": true,
+      "truncate": "head"
+    },
+    {
+      "name": "exp_results",
+      "level": "read",
+      "doc": "查看运行指标和日志",
+      "params": {
+        "run": {
+          "type": "text",
+          "required": true,
+          "pattern": "[a-z0-9][a-z0-9_-]{0,39}-[0-9]{4,}"
+        }
+      },
+      "cwd": "${AGENT_MCP_ROOT}",
+      "steps": [
+        "bash ${AGENT_MCP_ROOT}/scripts/cmd/exp.sh results {run}"
+      ],
+      "mode": "sync",
+      "timeout": 60,
+      "redact": true,
+      "truncate": "head"
+    },
+    {
+      "name": "exp_compare",
+      "level": "read",
+      "doc": "比较两次运行",
+      "params": {
+        "run": {
+          "type": "text",
+          "required": true,
+          "pattern": "[a-z0-9][a-z0-9_-]{0,39}-[0-9]{4,}"
+        },
+        "against": {
+          "type": "text",
+          "required": false,
+          "pattern": "[a-z0-9][a-z0-9_-]{0,39}-[0-9]{4,}"
+        }
+      },
+      "cwd": "${AGENT_MCP_ROOT}",
+      "steps": [
+        "bash ${AGENT_MCP_ROOT}/scripts/cmd/exp.sh compare {run} {against}"
+      ],
+      "mode": "sync",
+      "timeout": 60,
+      "redact": true,
+      "truncate": "head"
+    },
+    {
+      "name": "exp_start",
+      "level": "write",
+      "doc": "启动实验",
+      "params": {
+        "exp": {
+          "type": "text",
+          "required": true,
+          "pattern": "[a-z0-9][a-z0-9_-]{0,39}"
+        }
+      },
+      "cwd": "${AGENT_MCP_ROOT}",
+      "steps": [
+        "bash ${AGENT_MCP_ROOT}/scripts/cmd/exp.sh start {exp}"
+      ],
+      "mode": "sync",
+      "timeout": 60
+    },
+    {
+      "name": "exp_cancel",
+      "level": "write",
+      "doc": "取消运行",
+      "params": {
+        "run": {
+          "type": "text",
+          "required": true,
+          "pattern": "[a-z0-9][a-z0-9_-]{0,39}-[0-9]{4,}"
+        }
+      },
+      "cwd": "${AGENT_MCP_ROOT}",
+      "steps": [
+        "bash ${AGENT_MCP_ROOT}/scripts/cmd/exp.sh cancel {run}"
+      ],
+      "mode": "sync",
+      "timeout": 60
+    },
+    {
+      "name": "exp_register",
+      "level": "service",
+      "doc": "登记 Python 脚本实验",
+      "params": {
+        "exp": {
+          "type": "text",
+          "required": true,
+          "pattern": "[a-z0-9][a-z0-9_-]{0,39}"
+        },
+        "path": {
+          "type": "path",
+          "required": true,
+          "glob": [
+            "data/tmp/*.py",
+            "scripts/exp/*.py"
+          ]
+        },
+        "args": {
+          "type": "text_list",
+          "default": [],
+          "max_items": 12,
+          "pattern": "[A-Za-z0-9_.:=/@+-]{1,100}"
+        },
+        "result": {
+          "type": "text",
+          "required": true,
+          "pattern": "(?!.*(?:^|/)\\.\\.(?:/|$))[A-Za-z0-9_][A-Za-z0-9_./-]{0,199}"
+        },
+        "limit": {
+          "type": "int",
+          "min": 1,
+          "max": 86400,
+          "default": 3600
+        }
+      },
+      "cwd": "${AGENT_MCP_ROOT}",
+      "steps": [
+        "bash ${AGENT_MCP_ROOT}/scripts/cmd/exp.sh register-script {exp} {path} {result} {limit} {args}"
+      ],
+      "mode": "sync",
+      "timeout": 60
+    },
+    {
+      "name": "script_run",
+      "level": "service",
+      "doc": "运行 data/tmp 下的 Python 脚本：python 选解释器，cwd 是工作目录（${AGENT_MCP_WORKROOT} 下）；超过 170 秒的用 job 启动",
+      "params": {
+        "path": {
+          "type": "path",
+          "required": true,
+          "glob": "data/tmp/**/*.py"
+        },
+        "args": {
+          "type": "text_list",
+          "default": [],
+          "max_items": 16,
+          "pattern": "[A-Za-z0-9_.:=/@+,%-]{1,200}"
+        },
+        "python": {
+          "type": "enum",
+          "values": [
+            "agent_mcp",
+            "reason_jinja_codegen",
+            "python3"
+          ],
+          "default": "agent_mcp"
+        },
+        "cwd": {
+          "type": "path",
+          "roots": [
+            "${AGENT_MCP_WORKROOT}"
+          ],
+          "glob": "*",
+          "deny": [
+            "*/.git/*",
+            "*/.config/*",
+            "*/.codex/*",
+            "*/.claude/*"
+          ],
+          "default": "${AGENT_MCP_ROOT}"
+        },
+        "limit": {
+          "type": "int",
+          "min": 1,
+          "max": 300,
+          "default": 40
+        }
+      },
+      "cwd": "${AGENT_MCP_ROOT}",
+      "steps": [
+        "case {python} in agent_mcp) py=${AGENT_MCP_ROOT}/.venv/bin/python;; reason_jinja_codegen) py=${AGENT_MCP_WORKROOT}/reason_jinja_codegen/.venv/bin/python;; python3) py=python3;; *) echo \"python 只能是 agent_mcp、reason_jinja_codegen 或 python3\"; exit 2;; esac; if [ ! -d {cwd} ]; then echo \"cwd 不是目录\"; exit 2; fi; printf \"LOG=%s\\n\" {log}; cd {cwd} && \"$py\" -B {path} {args} > {log} 2>&1; rc=$?; printf \"EXIT=%s\\n\" \"$rc\" >> {log}; tail -n {limit} {log}; exit \"$rc\""
+      ],
+      "mode": "sync",
+      "timeout": 170,
+      "job_timeout": 7200,
+      "redact": true
+    },
+    {
+      "name": "count_lines",
+      "level": "read",
+      "doc": "统计目录或文件的文件数、行数和大小，按第一层目录分开，列出行数最多的文件",
+      "params": {
+        "path": {
+          "type": "path",
+          "roots": [
+            "${AGENT_MCP_WORKROOT}"
+          ],
+          "glob": "*",
+          "default": "${AGENT_MCP_ROOT}"
+        },
+        "name": {
+          "type": "text",
+          "max_len": 80,
+          "pattern": "[A-Za-z0-9_.*?\\[\\]][A-Za-z0-9_.*?\\[\\]-]*",
+          "default": "*"
+        },
+        "limit": {
+          "type": "int",
+          "min": 1,
+          "max": 100,
+          "default": 15
+        }
+      },
+      "cwd": "${AGENT_MCP_ROOT}",
+      "steps": [
+        "python3 ${AGENT_MCP_ROOT}/scripts/cmd/count_lines.py {path} {name} {limit}"
+      ],
+      "mode": "sync",
+      "timeout": 120
+    },
+    {
+      "name": "build_task_prompt",
+      "level": "write",
+      "doc": "生成工程师任务书，只读，最后一行 JSON {ok, ready, prompt, missing, lint, drift, cut, lessons}",
+      "params": {
+        "root": {
+          "type": "path",
+          "required": true,
+          "roots": [
+            "${AGENT_MCP_WORKROOT}"
+          ],
+          "glob": "*",
+          "deny": [
+            "*/.git/*",
+            "*/.config/*",
+            "*/.codex/*",
+            "*/.claude/*"
+          ]
+        },
+        "files": {
+          "type": "text",
+          "required": true,
+          "max_len": 4000
+        },
+        "change_text": {
+          "type": "text",
+          "required": true,
+          "max_len": 60000
+        },
+        "mode": {
+          "type": "enum",
+          "values": [
+            "first",
+            "rework"
+          ],
+          "default": "first"
+        },
+        "max_asserts": {
+          "type": "int",
+          "min": 1,
+          "max": 20,
+          "default": 3
+        },
+        "max_chars": {
+          "type": "int",
+          "min": 500,
+          "max": 100000,
+          "default": 6000
+        },
+        "lessons": {
+          "type": "enum",
+          "values": [
+            "off",
+            "active",
+            "all"
+          ],
+          "default": "off"
+        }
+      },
+      "cwd": "${AGENT_MCP_ROOT}",
+      "steps": [
+        "cd ${AGENT_MCP_ROOT}/scripts/cmd/task_prompt && python3 -B -m task_prompt --root {root} --files {files} --change-text {change_text} --mode {mode} --max-asserts {max_asserts} --max-chars {max_chars} --lessons {lessons}"
+      ],
+      "mode": "sync",
+      "timeout": 60,
+      "max_output": 25000
+    },
+    {
+      "name": "json_query",
+      "level": "read",
+      "doc": "按路径从 JSON/JSONL 取值：a.b[0].c，[*] 展开列表，.* 展开字典；fields 让每项只取几个字段；mode=keys 看结构，len 看长度",
+      "params": {
+        "path": {
+          "type": "path",
+          "required": true,
+          "roots": [
+            "${AGENT_MCP_WORKROOT}"
+          ],
+          "glob": [
+            "*.json",
+            "*.jsonl"
+          ],
+          "deny": [
+            "*/.git/*",
+            "*/config.json",
+            "*/.config/*",
+            "*/.codex/*",
+            "*/.claude/*",
+            "*credential*",
+            "*secret*",
+            "*token*"
+          ]
+        },
+        "expr": {
+          "type": "text",
+          "max_len": 200,
+          "pattern": "[\\w.\\[\\]*-]{1,200}",
+          "default": "."
+        },
+        "fields": {
+          "type": "text_list",
+          "default": [],
+          "max_items": 12,
+          "pattern": "[\\w.\\[\\]-]{1,80}"
+        },
+        "mode": {
+          "type": "enum",
+          "values": [
+            "value",
+            "keys",
+            "len"
+          ],
+          "default": "value"
+        },
+        "width": {
+          "type": "int",
+          "min": 10,
+          "max": 5000,
+          "default": 200
+        },
+        "limit": {
+          "type": "int",
+          "min": 1,
+          "max": 500,
+          "default": 100
+        }
+      },
+      "cwd": "${AGENT_MCP_ROOT}",
+      "steps": [
+        "python3 ${AGENT_MCP_ROOT}/scripts/cmd/json_query.py {path} {expr} {mode} {width} {fields}"
+      ],
+      "mode": "sync",
+      "timeout": 60,
+      "limit_mode": "head",
+      "redact": true,
+      "max_output": 40000,
+      "truncate": "head"
+    },
+    {
+      "name": "fe_scan",
+      "level": "write",
+      "doc": "前端机器巡检（一次一页，page 给页面名；不给就全部页面）：控制台报错、请求失败、横向滚动条、文字被截掉、超出右边界、残留文字、死链、可访问性（装了 axe-core 时），每个宽度截图；并进 fe_check/scan.json，最后一行摘要。有问题退出码 1",
+      "params": {
+        "dir": {
+          "type": "path",
+          "required": true,
+          "roots": [
+            "${AGENT_MCP_ROOT}/workflow_demo/work",
+            "${AGENT_MCP_ROOT}/data/tmp"
+          ],
+          "glob": "*",
+          "deny": [
+            "*/.git/*",
+            "*/.config/*",
+            "*/.codex/*",
+            "*/.claude/*"
+          ]
+        },
+        "site": {
+          "type": "text",
+          "required": true,
+          "max_len": 60000
+        },
+        "viewports": {
+          "type": "text",
+          "max_len": 40,
+          "pattern": "[0-9]{3,4}(,[0-9]{3,4}){0,5}",
+          "default": "390,768,1280"
+        },
+        "page": {
+          "type": "text",
+          "max_len": 80,
+          "default": ""
+        }
+      },
+      "cwd": "${AGENT_MCP_ROOT}",
+      "steps": [
+        "${AGENT_MCP_PW_PYTHON} ${AGENT_MCP_ROOT}/scripts/cmd/fe_tools.py scan {dir} {site} {viewports} {page}"
+      ],
+      "mode": "sync",
+      "timeout": 170,
+      "max_output": 60000
+    },
+    {
+      "name": "fe_interact",
+      "level": "write",
+      "doc": "跑 <dir>/fe_check/interact/ 下的交互脚本（script 给脚本名，一次一个；每个脚本 def run(page, ctx)，ctx.go / login / check / shot），结果写 fe_check/interact.json；有检查失败或脚本出错退出码 1",
+      "params": {
+        "dir": {
+          "type": "path",
+          "required": true,
+          "roots": [
+            "${AGENT_MCP_ROOT}/workflow_demo/work",
+            "${AGENT_MCP_ROOT}/data/tmp"
+          ],
+          "glob": "*",
+          "deny": [
+            "*/.git/*",
+            "*/.config/*",
+            "*/.codex/*",
+            "*/.claude/*"
+          ]
+        },
+        "site": {
+          "type": "text",
+          "required": true,
+          "max_len": 60000
+        },
+        "script": {
+          "type": "text",
+          "max_len": 80,
+          "pattern": "[\\w.\\-]{0,80}",
+          "default": ""
+        }
+      },
+      "cwd": "${AGENT_MCP_ROOT}",
+      "steps": [
+        "${AGENT_MCP_PW_PYTHON} ${AGENT_MCP_ROOT}/scripts/cmd/fe_tools.py interact {dir} {site} {script}"
+      ],
+      "mode": "sync",
+      "timeout": 170,
+      "max_output": 60000
+    },
+    {
+      "name": "fe_verify",
+      "level": "read",
+      "doc": "抽查前端问题清单的依据：scan#编号、interact:脚本、截图路径、文件:行，对不上的列出来，有就退出码 1",
+      "params": {
+        "dir": {
+          "type": "path",
+          "required": true,
+          "roots": [
+            "${AGENT_MCP_ROOT}/workflow_demo/work",
+            "${AGENT_MCP_ROOT}/data/tmp"
+          ],
+          "glob": "*",
+          "deny": [
+            "*/.git/*",
+            "*/.config/*",
+            "*/.codex/*",
+            "*/.claude/*"
+          ]
+        },
+        "record": {
+          "type": "text",
+          "required": true,
+          "max_len": 60000
+        }
+      },
+      "cwd": "${AGENT_MCP_ROOT}",
+      "steps": [
+        "${AGENT_MCP_PW_PYTHON} ${AGENT_MCP_ROOT}/scripts/cmd/fe_tools.py verify {dir} {record}"
+      ],
+      "mode": "sync",
+      "timeout": 60,
+      "max_output": 60000
+    },
+    {
+      "name": "fe_serve",
+      "level": "write",
+      "doc": "起停前端检查的本机副本：start 跑 <dir>/fe_check/serve.sh start 并等 site 的 base_url 能打开（已经起着就不动），stop 跑 serve.sh stop",
+      "params": {
+        "dir": {
+          "type": "path",
+          "required": true,
+          "roots": [
+            "${AGENT_MCP_ROOT}/workflow_demo/work",
+            "${AGENT_MCP_ROOT}/data/tmp"
+          ],
+          "glob": "*",
+          "deny": [
+            "*/.git/*",
+            "*/.config/*",
+            "*/.codex/*",
+            "*/.claude/*"
+          ]
+        },
+        "action": {
+          "type": "enum",
+          "required": true,
+          "values": [
+            "start",
+            "stop"
+          ]
+        },
+        "site": {
+          "type": "text",
+          "max_len": 60000,
+          "default": ""
+        }
+      },
+      "cwd": "${AGENT_MCP_ROOT}",
+      "steps": [
+        "${AGENT_MCP_PW_PYTHON} ${AGENT_MCP_ROOT}/scripts/cmd/fe_tools.py serve {dir} {action} {site}"
+      ],
+      "mode": "sync",
+      "timeout": 150,
+      "max_output": 60000
+    },
+    {
+      "name": "exprun_manifest_build",
+      "level": "write",
+      "doc": "扫描 root 生成上传清单 manifest.json，并在 job 不存在时创建 NEW 记录",
+      "params": {
+        "job": {
+          "type": "text",
+          "required": true,
+          "max_len": 64,
+          "pattern": "[a-z0-9][a-z0-9_-]{2,63}"
+        },
+        "root": {
+          "type": "path",
+          "required": true,
+          "roots": [
+            "/"
+          ],
+          "glob": "*",
+          "deny": [
+            "*/.git/*",
+            "*/.config/*",
+            "*/.codex/*",
+            "*/.claude/*"
+          ]
+        },
+        "allow_holdout": {
+          "type": "bool",
+          "default": false
+        },
+        "prereg": {
+          "type": "path",
+          "roots": [
+            "/"
+          ],
+          "glob": "*",
+          "deny": [
+            "*/.git/*",
+            "*/.config/*",
+            "*/.codex/*",
+            "*/.claude/*"
+          ]
+        },
+        "prereg_sha256": {
+          "type": "text",
+          "max_len": 64,
+          "pattern": "[0-9a-fA-F]{64}"
+        }
+      },
+      "cwd": "${AGENT_MCP_ROOT}",
+      "steps": [
+        "${AGENT_MCP_ROOT}/.venv/bin/python ${AGENT_MCP_ROOT}/tools/exprun/exprun.py --state-dir ${AGENT_MCP_ROOT}/data/tmp/exprun_state manifest build --job {job} --root {root} --allow-holdout {allow_holdout} --prereg {prereg} --prereg-sha256 {prereg_sha256}"
+      ],
+      "mode": "sync",
+      "timeout": 60,
+      "max_output": 60000,
+      "redact": true,
+      "truncate": "tail"
+    },
+    {
+      "name": "exprun_manifest_verify",
+      "level": "read",
+      "doc": "只读复核上传清单 manifest.json 与当前磁盘文件、禁传规则及 prereg 哈希是否一致",
+      "params": {
+        "job": {
+          "type": "text",
+          "required": true,
+          "max_len": 64,
+          "pattern": "[a-z0-9][a-z0-9_-]{2,63}"
+        }
+      },
+      "cwd": "${AGENT_MCP_ROOT}",
+      "steps": [
+        "${AGENT_MCP_ROOT}/.venv/bin/python ${AGENT_MCP_ROOT}/tools/exprun/exprun.py --state-dir ${AGENT_MCP_ROOT}/data/tmp/exprun_state manifest verify --job {job}"
+      ],
+      "mode": "sync",
+      "timeout": 60,
+      "max_output": 60000,
+      "redact": true,
+      "truncate": "tail"
+    },
+    {
+      "name": "exprun_preflight",
+      "level": "write",
+      "doc": "预检 job_spec、环境文件与清单内 .py 语法和 entry 顶层导入（导入子进程超时 120 秒）",
+      "params": {
+        "job": {
+          "type": "text",
+          "required": true,
+          "max_len": 64,
+          "pattern": "[a-z0-9][a-z0-9_-]{2,63}"
+        },
+        "job_spec": {
+          "type": "path",
+          "required": true,
+          "roots": [
+            "/"
+          ],
+          "glob": "*",
+          "deny": [
+            "*/.git/*",
+            "*/.config/*",
+            "*/.codex/*",
+            "*/.claude/*"
+          ]
+        },
+        "lock": {
+          "type": "path",
+          "roots": [
+            "/"
+          ],
+          "glob": "*",
+          "deny": [
+            "*/.git/*",
+            "*/.config/*",
+            "*/.codex/*",
+            "*/.claude/*"
+          ]
+        },
+        "env_spec": {
+          "type": "path",
+          "roots": [
+            "/"
+          ],
+          "glob": "*",
+          "deny": [
+            "*/.git/*",
+            "*/.config/*",
+            "*/.codex/*",
+            "*/.claude/*"
+          ]
+        },
+        "stub_imports": {
+          "type": "text",
+          "max_len": 2000
+        }
+      },
+      "cwd": "${AGENT_MCP_ROOT}",
+      "steps": [
+        "${AGENT_MCP_ROOT}/.venv/bin/python ${AGENT_MCP_ROOT}/tools/exprun/exprun.py --state-dir ${AGENT_MCP_ROOT}/data/tmp/exprun_state preflight --job {job} --job-spec {job_spec} --lock {lock} --env-spec {env_spec} --stub-imports {stub_imports}"
+      ],
+      "mode": "sync",
+      "timeout": 160,
+      "max_output": 60000,
+      "redact": true,
+      "truncate": "tail"
+    },
+    {
+      "name": "exprun_prereg_check",
+      "level": "write",
+      "doc": "核对 job_spec 的臂@种子范围是否全部包含在预注册 eval_scope.by_set 中",
+      "params": {
+        "job": {
+          "type": "text",
+          "required": true,
+          "max_len": 64,
+          "pattern": "[a-z0-9][a-z0-9_-]{2,63}"
+        },
+        "job_spec": {
+          "type": "path",
+          "required": true,
+          "roots": [
+            "/"
+          ],
+          "glob": "*",
+          "deny": [
+            "*/.git/*",
+            "*/.config/*",
+            "*/.codex/*",
+            "*/.claude/*"
+          ]
+        },
+        "prereg": {
+          "type": "path",
+          "required": true,
+          "roots": [
+            "/"
+          ],
+          "glob": "*",
+          "deny": [
+            "*/.git/*",
+            "*/.config/*",
+            "*/.codex/*",
+            "*/.claude/*"
+          ]
+        },
+        "prereg_sha256": {
+          "type": "text",
+          "required": true,
+          "max_len": 64,
+          "pattern": "[0-9a-fA-F]{64}"
+        }
+      },
+      "cwd": "${AGENT_MCP_ROOT}",
+      "steps": [
+        "${AGENT_MCP_ROOT}/.venv/bin/python ${AGENT_MCP_ROOT}/tools/exprun/exprun.py --state-dir ${AGENT_MCP_ROOT}/data/tmp/exprun_state prereg-check --job {job} --job-spec {job_spec} --prereg {prereg} --prereg-sha256 {prereg_sha256}"
+      ],
+      "mode": "sync",
+      "timeout": 60,
+      "max_output": 60000,
+      "redact": true,
+      "truncate": "tail"
+    },
+    {
+      "name": "exprun_status",
+      "level": "read",
+      "doc": "查询任务状态；RUNNING 时轮询一次平台并在到达终态时更新本地记录",
+      "params": {
+        "job": {
+          "type": "text",
+          "required": true,
+          "max_len": 64,
+          "pattern": "[a-z0-9][a-z0-9_-]{2,63}"
+        }
+      },
+      "cwd": "${AGENT_MCP_ROOT}",
+      "steps": [
+        "${AGENT_MCP_ROOT}/.venv/bin/python ${AGENT_MCP_ROOT}/tools/exprun/exprun.py --state-dir ${AGENT_MCP_ROOT}/data/tmp/exprun_state status --job {job}"
+      ],
+      "mode": "sync",
+      "timeout": 60,
+      "max_output": 60000,
+      "redact": true,
+      "truncate": "tail"
+    },
+    {
+      "name": "exprun_watch",
+      "level": "read",
+      "doc": "纯只读地轮询等待任务到达终态或达到 max_seconds 上限（1..150 秒）",
+      "params": {
+        "job": {
+          "type": "text",
+          "required": true,
+          "max_len": 64,
+          "pattern": "[a-z0-9][a-z0-9_-]{2,63}"
+        },
+        "max_seconds": {
+          "type": "int",
+          "min": 1,
+          "max": 150,
+          "default": 150
+        },
+        "interval": {
+          "type": "int",
+          "min": 1,
+          "max": 60,
+          "default": 10
+        }
+      },
+      "cwd": "${AGENT_MCP_ROOT}",
+      "steps": [
+        "${AGENT_MCP_ROOT}/.venv/bin/python ${AGENT_MCP_ROOT}/tools/exprun/exprun.py --state-dir ${AGENT_MCP_ROOT}/data/tmp/exprun_state watch --job {job} --max-seconds {max_seconds} --interval {interval}"
+      ],
+      "mode": "sync",
+      "timeout": 170,
+      "max_output": 60000,
+      "redact": true,
+      "truncate": "tail"
+    },
+    {
+      "name": "exprun_ledger",
+      "level": "read",
+      "doc": "纯只读汇报账本条目（最多最近 50 条）与全量金额汇总",
+      "params": {
+        "job": {
+          "type": "text",
+          "max_len": 64,
+          "pattern": "[a-z0-9][a-z0-9_-]{2,63}"
+        }
+      },
+      "cwd": "${AGENT_MCP_ROOT}",
+      "steps": [
+        "${AGENT_MCP_ROOT}/.venv/bin/python ${AGENT_MCP_ROOT}/tools/exprun/exprun.py --state-dir ${AGENT_MCP_ROOT}/data/tmp/exprun_state ledger --job {job}"
+      ],
+      "mode": "sync",
+      "timeout": 30,
+      "max_output": 60000,
+      "redact": true,
+      "truncate": "tail"
+    },
+    {
+      "name": "exprun_confirm",
+      "level": "spend",
+      "doc": "核对流程记录中的 HUMAN 花钱批准并在账本预留 cost_cap_cny",
+      "params": {
+        "job": {
+          "type": "text",
+          "required": true,
+          "max_len": 64,
+          "pattern": "[a-z0-9][a-z0-9_-]{2,63}"
+        },
+        "trace": {
+          "type": "path",
+          "context": "workflow_trace",
+          "required": true,
+          "roots": [
+            "/"
+          ],
+          "glob": "*",
+          "deny": [
+            "*/.git/*",
+            "*/.config/*",
+            "*/.codex/*",
+            "*/.claude/*"
+          ]
+        }
+      },
+      "cwd": "${AGENT_MCP_ROOT}",
+      "steps": [
+        "${AGENT_MCP_ROOT}/.venv/bin/python ${AGENT_MCP_ROOT}/tools/exprun/exprun.py --state-dir ${AGENT_MCP_ROOT}/data/tmp/exprun_state confirm --job {job} --trace {trace}"
+      ],
+      "mode": "sync",
+      "timeout": 30,
+      "max_output": 60000,
+      "redact": true,
+      "truncate": "tail"
+    },
+    {
+      "name": "exprun_submit",
+      "level": "spend",
+      "doc": "在 job 锁内校验绑定与预留后向目标平台提交运行",
+      "params": {
+        "job": {
+          "type": "text",
+          "required": true,
+          "max_len": 64,
+          "pattern": "[a-z0-9][a-z0-9_-]{2,63}"
+        }
+      },
+      "cwd": "${AGENT_MCP_ROOT}",
+      "steps": [
+        "${AGENT_MCP_ROOT}/.venv/bin/python ${AGENT_MCP_ROOT}/tools/exprun/exprun.py --state-dir ${AGENT_MCP_ROOT}/data/tmp/exprun_state submit --job {job}"
+      ],
+      "mode": "sync",
+      "timeout": 6600,
+      "max_output": 60000,
+      "redact": true,
+      "truncate": "tail"
+    },
+    {
+      "name": "exprun_retry",
+      "level": "spend",
+      "doc": "对 SUBMITTING/SUBMIT_FAILED 任务先按远端认领或重新提交（不消耗新批准）",
+      "params": {
+        "job": {
+          "type": "text",
+          "required": true,
+          "max_len": 64,
+          "pattern": "[a-z0-9][a-z0-9_-]{2,63}"
+        }
+      },
+      "cwd": "${AGENT_MCP_ROOT}",
+      "steps": [
+        "${AGENT_MCP_ROOT}/.venv/bin/python ${AGENT_MCP_ROOT}/tools/exprun/exprun.py --state-dir ${AGENT_MCP_ROOT}/data/tmp/exprun_state retry --job {job}"
+      ],
+      "mode": "sync",
+      "timeout": 6600,
+      "max_output": 60000,
+      "redact": true,
+      "truncate": "tail"
+    },
+    {
+      "name": "exprun_fetch",
+      "level": "write",
+      "doc": "分段取回远端运行产出到本地 dest（支持断点续传，单次最多 budget_seconds 秒）",
+      "params": {
+        "job": {
+          "type": "text",
+          "required": true,
+          "max_len": 64,
+          "pattern": "[a-z0-9][a-z0-9_-]{2,63}"
+        },
+        "dest": {
+          "type": "path",
+          "required": true,
+          "roots": [
+            "/"
+          ],
+          "glob": "*",
+          "deny": [
+            "*/.git/*",
+            "*/.config/*",
+            "*/.codex/*",
+            "*/.claude/*"
+          ]
+        },
+        "budget_seconds": {
+          "type": "int",
+          "min": 1,
+          "max": 90,
+          "default": 90
+        }
+      },
+      "cwd": "${AGENT_MCP_ROOT}",
+      "steps": [
+        "${AGENT_MCP_ROOT}/.venv/bin/python ${AGENT_MCP_ROOT}/tools/exprun/exprun.py --state-dir ${AGENT_MCP_ROOT}/data/tmp/exprun_state fetch --job {job} --dest {dest} --budget-seconds {budget_seconds}"
+      ],
+      "mode": "sync",
+      "timeout": 120,
+      "max_output": 60000,
+      "redact": true,
+      "truncate": "tail"
+    },
+    {
+      "name": "exprun_stop",
+      "level": "write",
+      "doc": "幂等停机并落定或释放对应账本条目，将任务置为 STOPPED",
+      "params": {
+        "job": {
+          "type": "text",
+          "required": true,
+          "max_len": 64,
+          "pattern": "[a-z0-9][a-z0-9_-]{2,63}"
+        }
+      },
+      "cwd": "${AGENT_MCP_ROOT}",
+      "steps": [
+        "${AGENT_MCP_ROOT}/.venv/bin/python ${AGENT_MCP_ROOT}/tools/exprun/exprun.py --state-dir ${AGENT_MCP_ROOT}/data/tmp/exprun_state stop --job {job}"
+      ],
+      "mode": "sync",
+      "timeout": 60,
+      "max_output": 60000,
+      "redact": true,
+      "truncate": "tail"
+    },
+    {
+      "name": "blueprint_show",
+      "level": "read",
+      "doc": "读取已发布蓝图清单及组件信息",
+      "params": {
+        "complib": {
+          "type": "path",
+          "roots": [
+            "${AGENT_MCP_ROOT}/workflow_demo/work"
+          ],
+          "glob": "*",
+          "deny": [
+            "*/.git",
+            "*/.git/*",
+            "*/.config",
+            "*/.config/*",
+            "*/.codex",
+            "*/.codex/*",
+            "*/.claude",
+            "*/.claude/*"
+          ],
+          "default": "${AGENT_MCP_ROOT}/workflow_demo/work/complib_v2/components"
+        },
+        "generator_root": {
+          "type": "path",
+          "roots": [
+            "${AGENT_MCP_ROOT}/workflow_demo/work"
+          ],
+          "glob": "*",
+          "deny": [
+            "*/.git",
+            "*/.git/*",
+            "*/.config",
+            "*/.config/*",
+            "*/.codex",
+            "*/.codex/*",
+            "*/.claude",
+            "*/.claude/*"
+          ],
+          "default": "${AGENT_MCP_ROOT}/workflow_demo/work/agent_mcp_pybase"
+        },
+        "slots": {
+          "type": "path",
+          "roots": [
+            "${AGENT_MCP_ROOT}/workflow_demo/work"
+          ],
+          "glob": "*",
+          "deny": [
+            "*/.git",
+            "*/.git/*",
+            "*/.config",
+            "*/.config/*",
+            "*/.codex",
+            "*/.codex/*",
+            "*/.claude",
+            "*/.claude/*"
+          ],
+          "default": "${AGENT_MCP_ROOT}/workflow_demo/work/complib_v2/base/slots.py"
+        },
+        "rev": {
+          "type": "text",
+          "max_len": 60000,
+          "required": true
+        }
+      },
+      "cwd": "${AGENT_MCP_ROOT}/workflow_demo",
+      "steps": [
+        "${AGENT_MCP_ROOT}/.venv/bin/python ${AGENT_MCP_ROOT}/scripts/cmd/blueprint_project.py show --rev {rev} --complib {complib} --generator-root {generator_root} --slots {slots}"
+      ],
+      "mode": "sync",
+      "timeout": 180,
+      "max_output": 60000,
+      "truncate": "tail",
+      "redact": false
+    },
+    {
+      "name": "blueprint_assemble",
+      "level": "write",
+      "doc": "按蓝图、实体及专用件装配项目；rebuild=true 重装已有项目：专用件原样保留，对账通过才替换，原项目留备份",
+      "params": {
+        "complib": {
+          "type": "path",
+          "roots": [
+            "${AGENT_MCP_ROOT}/workflow_demo/work"
+          ],
+          "glob": "*",
+          "deny": [
+            "*/.git",
+            "*/.git/*",
+            "*/.config",
+            "*/.config/*",
+            "*/.codex",
+            "*/.codex/*",
+            "*/.claude",
+            "*/.claude/*"
+          ],
+          "default": "${AGENT_MCP_ROOT}/workflow_demo/work/complib_v2/components"
+        },
+        "generator_root": {
+          "type": "path",
+          "roots": [
+            "${AGENT_MCP_ROOT}/workflow_demo/work"
+          ],
+          "glob": "*",
+          "deny": [
+            "*/.git",
+            "*/.git/*",
+            "*/.config",
+            "*/.config/*",
+            "*/.codex",
+            "*/.codex/*",
+            "*/.claude",
+            "*/.claude/*"
+          ],
+          "default": "${AGENT_MCP_ROOT}/workflow_demo/work/agent_mcp_pybase"
+        },
+        "slots": {
+          "type": "path",
+          "roots": [
+            "${AGENT_MCP_ROOT}/workflow_demo/work"
+          ],
+          "glob": "*",
+          "deny": [
+            "*/.git",
+            "*/.git/*",
+            "*/.config",
+            "*/.config/*",
+            "*/.codex",
+            "*/.codex/*",
+            "*/.claude",
+            "*/.claude/*"
+          ],
+          "default": "${AGENT_MCP_ROOT}/workflow_demo/work/complib_v2/base/slots.py"
+        },
+        "project": {
+          "type": "path",
+          "roots": [
+            "${AGENT_MCP_ROOT}/workflow_demo/work"
+          ],
+          "glob": "*",
+          "deny": [
+            "*/.git",
+            "*/.git/*",
+            "*/.config",
+            "*/.config/*",
+            "*/.codex",
+            "*/.codex/*",
+            "*/.claude",
+            "*/.claude/*"
+          ],
+          "required": true
+        },
+        "rev": {
+          "type": "text",
+          "max_len": 60000,
+          "required": true
+        },
+        "entities": {
+          "type": "text",
+          "max_len": 60000,
+          "required": true
+        },
+        "roots": {
+          "type": "text_list",
+          "max_items": 100,
+          "max_len": 256,
+          "default": []
+        },
+        "parts": {
+          "type": "text",
+          "max_len": 60000,
+          "default": "[]"
+        },
+        "rebuild": {
+          "type": "bool",
+          "default": false
+        }
+      },
+      "cwd": "${AGENT_MCP_ROOT}/workflow_demo",
+      "steps": [
+        "${AGENT_MCP_ROOT}/.venv/bin/python ${AGENT_MCP_ROOT}/scripts/cmd/blueprint_project.py assemble --project {project} --rev {rev} --entities {entities} --roots {roots} --parts {parts} --rebuild {rebuild} --complib {complib} --generator-root {generator_root} --slots {slots}"
+      ],
+      "mode": "sync",
+      "timeout": 180,
+      "max_output": 60000,
+      "truncate": "tail",
+      "redact": false
+    },
+    {
+      "name": "blueprint_check",
+      "level": "write",
+      "doc": "对账项目，可更新专用件记录",
+      "params": {
+        "complib": {
+          "type": "path",
+          "roots": [
+            "${AGENT_MCP_ROOT}/workflow_demo/work"
+          ],
+          "glob": "*",
+          "deny": [
+            "*/.git",
+            "*/.git/*",
+            "*/.config",
+            "*/.config/*",
+            "*/.codex",
+            "*/.codex/*",
+            "*/.claude",
+            "*/.claude/*"
+          ],
+          "default": "${AGENT_MCP_ROOT}/workflow_demo/work/complib_v2/components"
+        },
+        "generator_root": {
+          "type": "path",
+          "roots": [
+            "${AGENT_MCP_ROOT}/workflow_demo/work"
+          ],
+          "glob": "*",
+          "deny": [
+            "*/.git",
+            "*/.git/*",
+            "*/.config",
+            "*/.config/*",
+            "*/.codex",
+            "*/.codex/*",
+            "*/.claude",
+            "*/.claude/*"
+          ],
+          "default": "${AGENT_MCP_ROOT}/workflow_demo/work/agent_mcp_pybase"
+        },
+        "slots": {
+          "type": "path",
+          "roots": [
+            "${AGENT_MCP_ROOT}/workflow_demo/work"
+          ],
+          "glob": "*",
+          "deny": [
+            "*/.git",
+            "*/.git/*",
+            "*/.config",
+            "*/.config/*",
+            "*/.codex",
+            "*/.codex/*",
+            "*/.claude",
+            "*/.claude/*"
+          ],
+          "default": "${AGENT_MCP_ROOT}/workflow_demo/work/complib_v2/base/slots.py"
+        },
+        "project": {
+          "type": "path",
+          "roots": [
+            "${AGENT_MCP_ROOT}/workflow_demo/work"
+          ],
+          "glob": "*",
+          "deny": [
+            "*/.git",
+            "*/.git/*",
+            "*/.config",
+            "*/.config/*",
+            "*/.codex",
+            "*/.codex/*",
+            "*/.claude",
+            "*/.claude/*"
+          ],
+          "required": true
+        },
+        "update_parts": {
+          "type": "bool",
+          "default": false
+        }
+      },
+      "cwd": "${AGENT_MCP_ROOT}/workflow_demo",
+      "steps": [
+        "${AGENT_MCP_ROOT}/.venv/bin/python ${AGENT_MCP_ROOT}/scripts/cmd/blueprint_project.py check --project {project} --update-parts {update_parts} --complib {complib} --generator-root {generator_root} --slots {slots}"
+      ],
+      "mode": "sync",
+      "timeout": 180,
+      "max_output": 60000,
+      "truncate": "tail",
+      "redact": false
+    },
+    {
+      "name": "part_plan_check",
+      "level": "write",
+      "doc": "静态检查零件设计（modules）：同名、层次、依赖顺序、uses 只指向本套写全的零件且签名对得上、参数词典；计划中的件（detail=planned）只查层次和命名，加零件时可以写全。不合格退出码 1。通过就写定稿 PLAN.json（只读，make 只列这次写全的件）和基座缺口清单 BASE_GAPS.json。不给 plan 就取流程记录里最近一次记成 plan 的结果",
+      "params": {
+        "project": {
+          "type": "path",
+          "roots": ["${AGENT_MCP_ROOT}/workflow_demo/work"],
+          "glob": "*",
+          "deny": ["*/.git", "*/.git/*", "*/.config", "*/.config/*", "*/.codex", "*/.codex/*", "*/.claude", "*/.claude/*"],
+          "required": true
+        },
+        "spec": {
+          "type": "path",
+          "roots": ["${AGENT_MCP_ROOT}/workflow_demo/work"],
+          "glob": "*",
+          "deny": ["*/.git", "*/.git/*", "*/.config", "*/.config/*", "*/.codex", "*/.codex/*", "*/.claude", "*/.claude/*"],
+          "required": true
+        },
+        "complib": {
+          "type": "path",
+          "roots": ["${AGENT_MCP_ROOT}/workflow_demo/work"],
+          "glob": "*",
+          "deny": ["*/.git", "*/.git/*", "*/.config", "*/.config/*", "*/.codex", "*/.codex/*", "*/.claude", "*/.claude/*"],
+          "default": "${AGENT_MCP_ROOT}/workflow_demo/work/complib_v2/components"
+        },
+        "plan": {"type": "text", "max_len": 36000},
+        "trace": {
+          "type": "path",
+          "context": "workflow_trace",
+          "roots": ["${AGENT_MCP_ROOT}/workflow_demo"],
+          "glob": "*",
+          "deny": ["*/.git", "*/.git/*", "*/.config", "*/.config/*", "*/.codex", "*/.codex/*", "*/.claude", "*/.claude/*"]
+        }
+      },
+      "cwd": "${AGENT_MCP_ROOT}/workflow_demo",
+      "steps": [
+        "${AGENT_MCP_ROOT}/.venv/bin/python ${AGENT_MCP_ROOT}/scripts/cmd/part_design.py plan_check --project {project} --spec {spec} --complib {complib} --plan {plan} --trace {trace}"
+      ],
+      "mode": "sync",
+      "timeout": 60,
+      "max_output": 60000,
+      "truncate": "tail",
+      "redact": false
+    },
+    {
+      "name": "part_lookup",
+      "level": "write",
+      "doc": "在组件库里查参考件，只留痕、不决定怎么做。给 part：查这个件的同名、近似件（含本项目已过门禁的），连同它在定稿里的条目一起返回，留 parts/<件>/search_trace.json；给 query：设计之前按这次设计的范围查，连同现有的件、规格和 materials 目录里的素材（overview 按族的概览、coverage 约定已参考过多少、materials 匹配的件、sources 文件位置）一起返回，留 search_trace.json；都不给：列出定稿 PLAN.json 这一次要做的零件，packaged 表示已经留了零件包",
+      "params": {
+        "project": {
+          "type": "path",
+          "roots": ["${AGENT_MCP_ROOT}/workflow_demo/work"],
+          "glob": "*",
+          "deny": ["*/.git", "*/.git/*", "*/.config", "*/.config/*", "*/.codex", "*/.codex/*", "*/.claude", "*/.claude/*"],
+          "required": true
+        },
+        "part": {"type": "text", "max_len": 64, "pattern": "[a-z][a-z0-9_]*"},
+        "query": {"type": "text", "max_len": 20000},
+        "materials": {
+          "type": "path",
+          "roots": ["${AGENT_MCP_ROOT}/workflow_demo/work"],
+          "glob": "*",
+          "deny": ["*/.git", "*/.git/*", "*/.config", "*/.config/*", "*/.codex", "*/.codex/*", "*/.claude", "*/.claude/*"],
+          "default": "${AGENT_MCP_ROOT}/workflow_demo/work/component_decomp3/findings/normalized"
+        },
+        "spec": {
+          "type": "path",
+          "roots": ["${AGENT_MCP_ROOT}/workflow_demo/work"],
+          "glob": "*",
+          "deny": ["*/.git", "*/.git/*", "*/.config", "*/.config/*", "*/.codex", "*/.codex/*", "*/.claude", "*/.claude/*"]
+        },
+        "base": {
+          "type": "path",
+          "roots": ["${AGENT_MCP_ROOT}/workflow_demo/work"],
+          "glob": "*",
+          "deny": ["*/.git", "*/.git/*", "*/.config", "*/.config/*", "*/.codex", "*/.codex/*", "*/.claude", "*/.claude/*"],
+          "default": "${AGENT_MCP_ROOT}/workflow_demo/work/bp_todo3"
+        },
+        "complib": {
+          "type": "path",
+          "roots": ["${AGENT_MCP_ROOT}/workflow_demo/work"],
+          "glob": "*",
+          "deny": ["*/.git", "*/.git/*", "*/.config", "*/.config/*", "*/.codex", "*/.codex/*", "*/.claude", "*/.claude/*"],
+          "default": "${AGENT_MCP_ROOT}/workflow_demo/work/complib_v2/components"
+        }
+      },
+      "cwd": "${AGENT_MCP_ROOT}/workflow_demo",
+      "steps": [
+        "${AGENT_MCP_ROOT}/.venv/bin/python ${AGENT_MCP_ROOT}/scripts/cmd/part_design.py lookup --project {project} --part {part} --query={query} --materials {materials} --spec {spec} --base {base} --complib {complib}"
+      ],
+      "mode": "sync",
+      "timeout": 60,
+      "max_output": 60000,
+      "truncate": "tail",
+      "redact": false
+    },
+    {
+      "name": "part_assemble",
+      "level": "write",
+      "doc": "把零件和它的依赖装进基座的临时副本，接基座核对并实跑合同测试；没全过退出码 1",
+      "params": {
+        "project": {
+          "type": "path",
+          "roots": ["${AGENT_MCP_ROOT}/workflow_demo/work"],
+          "glob": "*",
+          "deny": ["*/.git", "*/.git/*", "*/.config", "*/.config/*", "*/.codex", "*/.codex/*", "*/.claude", "*/.claude/*"],
+          "required": true
+        },
+        "part": {"type": "text", "max_len": 64, "pattern": "[a-z][a-z0-9_]*", "required": true},
+        "spec": {
+          "type": "path",
+          "roots": ["${AGENT_MCP_ROOT}/workflow_demo/work"],
+          "glob": "*",
+          "deny": ["*/.git", "*/.git/*", "*/.config", "*/.config/*", "*/.codex", "*/.codex/*", "*/.claude", "*/.claude/*"],
+          "required": true
+        },
+        "base": {
+          "type": "path",
+          "roots": ["${AGENT_MCP_ROOT}/workflow_demo/work"],
+          "glob": "*",
+          "deny": ["*/.git", "*/.git/*", "*/.config", "*/.config/*", "*/.codex", "*/.codex/*", "*/.claude", "*/.claude/*"],
+          "default": "${AGENT_MCP_ROOT}/workflow_demo/work/bp_todo3"
+        },
+        "complib": {
+          "type": "path",
+          "roots": ["${AGENT_MCP_ROOT}/workflow_demo/work"],
+          "glob": "*",
+          "deny": ["*/.git", "*/.git/*", "*/.config", "*/.config/*", "*/.codex", "*/.codex/*", "*/.claude", "*/.claude/*"],
+          "default": "${AGENT_MCP_ROOT}/workflow_demo/work/complib_v2/components"
+        }
+      },
+      "cwd": "${AGENT_MCP_ROOT}/workflow_demo",
+      "steps": [
+        "${AGENT_MCP_ROOT}/.venv/bin/python ${AGENT_MCP_ROOT}/scripts/cmd/part_design.py assemble --project {project} --part {part} --spec {spec} --base {base} --complib {complib}"
+      ],
+      "mode": "sync",
+      "timeout": 300,
+      "max_output": 60000,
+      "truncate": "tail",
+      "redact": false
+    },
+    {
+      "name": "part_gate",
+      "level": "write",
+      "doc": "零件机器门禁：接口、事务、建表、硬编码、上下文、异常、导入、参数名；有一条不过退出码 1。给了 review（单件 QA 通过的结论）就在过了之后留下 ECR 素材 parts/<件>/ecr_request.json，不提交、不登记",
+      "params": {
+        "project": {
+          "type": "path",
+          "roots": ["${AGENT_MCP_ROOT}/workflow_demo/work"],
+          "glob": "*",
+          "deny": ["*/.git", "*/.git/*", "*/.config", "*/.config/*", "*/.codex", "*/.codex/*", "*/.claude", "*/.claude/*"],
+          "required": true
+        },
+        "part": {"type": "text", "max_len": 64, "pattern": "[a-z][a-z0-9_]*", "required": true},
+        "spec": {
+          "type": "path",
+          "roots": ["${AGENT_MCP_ROOT}/workflow_demo/work"],
+          "glob": "*",
+          "deny": ["*/.git", "*/.git/*", "*/.config", "*/.config/*", "*/.codex", "*/.codex/*", "*/.claude", "*/.claude/*"],
+          "required": true
+        },
+        "base": {
+          "type": "path",
+          "roots": ["${AGENT_MCP_ROOT}/workflow_demo/work"],
+          "glob": "*",
+          "deny": ["*/.git", "*/.git/*", "*/.config", "*/.config/*", "*/.codex", "*/.codex/*", "*/.claude", "*/.claude/*"],
+          "default": "${AGENT_MCP_ROOT}/workflow_demo/work/bp_todo3"
+        },
+        "complib": {
+          "type": "path",
+          "roots": ["${AGENT_MCP_ROOT}/workflow_demo/work"],
+          "glob": "*",
+          "deny": ["*/.git", "*/.git/*", "*/.config", "*/.config/*", "*/.codex", "*/.codex/*", "*/.claude", "*/.claude/*"],
+          "default": "${AGENT_MCP_ROOT}/workflow_demo/work/complib_v2/components"
+        },
+        "review": {"type": "text", "max_len": 36000}
+      },
+      "cwd": "${AGENT_MCP_ROOT}/workflow_demo",
+      "steps": [
+        "${AGENT_MCP_ROOT}/.venv/bin/python ${AGENT_MCP_ROOT}/scripts/cmd/part_design.py gate --project {project} --part {part} --spec {spec} --base {base} --complib {complib} --review {review}"
+      ],
+      "mode": "sync",
+      "timeout": 60,
+      "max_output": 60000,
+      "truncate": "tail",
+      "redact": false
+    },
+    {
+      "name": "part_declare",
+      "level": "write",
+      "doc": "照定稿 PLAN.json 里的一个零件条目生成 declaration.json、包的 __init__.py、_links.py；impl.py 只在还没有时写骨架。重复跑会按 impl.py 重新认出用到的基座异常和上下文",
+      "params": {
+        "project": {
+          "type": "path",
+          "roots": ["${AGENT_MCP_ROOT}/workflow_demo/work"],
+          "glob": "*",
+          "deny": ["*/.git", "*/.git/*", "*/.config", "*/.config/*", "*/.codex", "*/.codex/*", "*/.claude", "*/.claude/*"],
+          "required": true
+        },
+        "part": {"type": "text", "max_len": 64, "pattern": "[a-z][a-z0-9_]*", "required": true},
+        "spec": {
+          "type": "path",
+          "roots": ["${AGENT_MCP_ROOT}/workflow_demo/work"],
+          "glob": "*",
+          "deny": ["*/.git", "*/.git/*", "*/.config", "*/.config/*", "*/.codex", "*/.codex/*", "*/.claude", "*/.claude/*"],
+          "required": true
+        },
+        "complib": {
+          "type": "path",
+          "roots": ["${AGENT_MCP_ROOT}/workflow_demo/work"],
+          "glob": "*",
+          "deny": ["*/.git", "*/.git/*", "*/.config", "*/.config/*", "*/.codex", "*/.codex/*", "*/.claude", "*/.claude/*"],
+          "default": "${AGENT_MCP_ROOT}/workflow_demo/work/complib_v2/components"
+        }
+      },
+      "cwd": "${AGENT_MCP_ROOT}/workflow_demo",
+      "steps": [
+        "${AGENT_MCP_ROOT}/.venv/bin/python ${AGENT_MCP_ROOT}/scripts/cmd/part_declare.py --project {project} --part {part} --spec {spec} --complib {complib}"
+      ],
+      "mode": "sync",
+      "timeout": 60,
+      "max_output": 60000,
+      "truncate": "tail",
+      "redact": false
+    }
+  ],
+  "common": {
+    "path": "文件或目录",
+    "paths": "文件或目录的列表",
+    "text": "一段文字：搜索词或说明",
+    "name": "文件名通配，如 *.py",
+    "limit": "最多返回多少行（条）",
+    "case": "只跑这个用例：类名 或 类名.方法名",
+    "job": "任务号",
+    "exp": "实验名",
+    "run": "实验运行号",
+    "out": "只读指令的输出后处理，见下"
+  }
+}

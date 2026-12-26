@@ -1,0 +1,91 @@
+{
+  "name": "flask_app",
+  "version": 1,
+  "guarantees": [
+    {
+      "id": "factory",
+      "test_class": "TestFactory",
+      "title": "工厂与启动",
+      "items": [
+        "init_db(conn) 在无活动事务的连接上恰好调用一次，经 write_tx 的写入生效（启动后可读到）",
+        "init_db 抛异常：原样抛出（同一异常对象），不返回 app，启动连接已关闭",
+        "init_db 在 write_tx 内失败时，该事务内的写入全部回滚",
+        "init_db 结束后连接仍在事务中：回滚并抛 RuntimeError（含 open transaction）",
+        "非 TESTING 且 SECRET_KEY 缺失或为空：抛 ValueError，且 init_db 未被调用；TESTING 且未给 SECRET_KEY 时不填默认密钥",
+        "非 TESTING 且给了 SECRET_KEY：正常启动，app.config['SECRET_KEY'] 为给定值，app.testing 为假",
+        "配置非法抛 ValueError：缺 DATABASE、DATABASE 为空串、CLOCK 不是可调用对象、ALLOWED_ORIGINS 是单个字符串而非列表、BUSY_TIMEOUT_MS 为负数",
+        "init_db 不能按位置传（TypeError）",
+        "blueprints 按给定顺序注册（同路径先注册者生效）；blueprints 含非 Blueprint 元素或直接传单个 Blueprint、error_types 含非类元素或直接传单个类：TypeError"
+      ]
+    },
+    {
+      "id": "csrf",
+      "test_class": "TestCsrf",
+      "title": "Origin/Referer CSRF 守卫",
+      "items": [
+        "GET、HEAD 不检查（无 Origin 也放行）",
+        "POST/PUT/PATCH/DELETE 既无 Origin 又无 Referer：拒绝（四种方法均测）；Origin 与本站同源：放行",
+        "无 Origin 时看 Referer 的源：本站放行；外站或无法解析的 Referer 拒绝",
+        "Origin 优先于 Referer：外站 Origin 配本站 Referer 仍拒绝；未配置 ALLOWED_ORIGINS 时，Origin 为 null 或外站（含 localhost.evil.example 这类相似主机名）拒绝",
+        "ALLOWED_ORIGINS 中列出的外部来源获准（配置值带尾斜杠也匹配），未列出的其余外部来源仍被拒",
+        "拒绝时返回 403 CSRF_REJECTED（/api/ 为 JSON，页面为 error.html），视图不执行",
+        "守卫先于之后注册的 before_request 钩子：拒绝时后注册的钩子不执行，放行时才执行"
+      ]
+    },
+    {
+      "id": "errors",
+      "test_class": "TestErrors",
+      "title": "统一错误出口",
+      "items": [
+        "/api/ 前缀（含子路径）错误返回 {\"error\": {\"code\", \"message\"}}；其他路径（含不带子路径的 /api 本身）渲染 HTML 的 error.html，页面含错误码，项目模板可用 status、code、message",
+        "404 NOT_FOUND（API 与页面）；405 METHOD_NOT_ALLOWED（API 与页面）且保留 Allow 头",
+        "SQLite 忙（BUSY_TIMEOUT_MS 内拿不到写锁）→ 503 BUSY（API 与页面）",
+        "未处理异常 → 500 INTERNAL_ERROR（API 与页面），响应中不含异常文本；非忙的 OperationalError（API 路径）同为 500 INTERNAL_ERROR",
+        "error_types 里的类按实例的 code/http_status/message 输出（API 与页面）；其子类同样被捕获；未登记的异常类走 500 INTERNAL_ERROR",
+        "其他 HTTPException 用同一信封（测了 400 → BAD_REQUEST）；路由的尾斜杠重定向仍是 301/308，不转成错误信封",
+        "页面错误文本经模板转义（message 中的 <b> 输出为 &lt;b&gt;）",
+        "默认 error.html 是独立 HTML（以 <!doctype html> 开头，源码不含 extends / base.html）；项目 templates/error.html 同名覆盖默认模板"
+      ]
+    },
+    {
+      "id": "conn_clock",
+      "test_class": "TestConnClock",
+      "title": "请求内连接与 CLOCK",
+      "items": [
+        "请求内 get_conn() 多次调用返回同一连接，无活动事务，foreign_keys=ON，busy_timeout 默认 5000，可由 BUSY_TIMEOUT_MS 配置",
+        "请求（或应用上下文）结束时连接关闭，下个请求拿到新连接；请求结束时仍在事务中的未提交写入被回滚，不落库",
+        "经 write_tx(get_conn()) 提交的写入，后续请求能读到",
+        "应用上下文外调用 get_conn 抛 RuntimeError",
+        "配置键 CLOCK：未配置时默认返回整数秒（与当前时间相差不到 5 秒）；配置了则原样放在 app.config[\"CLOCK\"]，请求内读到的是该时钟的当前值（时钟前进后随之变化）"
+      ]
+    },
+    {
+      "id": "fixtures",
+      "test_class": "TestFixtures",
+      "title": "testing.py 夹具",
+      "items": [
+        "client：请求自带 Origin 为 TEST_ORIGIN（http://localhost），同源写请求被 CSRF 放行",
+        "raw_client：不带 Origin，写请求被 CSRF 拒绝",
+        "clock：FakeClock，默认 1700000000（DEFAULT_START），advance(n)、set(n) 返回新的整数时间；FakeClock(start=42.9) 取整为 42；可直接作为 CLOCK 配置",
+        "client、raw_client、clock 都在 testing.__all__ 中，可按名字 import"
+      ]
+    }
+  ],
+  "covered": [
+    "启动时 init_db 在无事务连接上执行一次；init_db 抛异常原样抛出、不返回 app",
+    "非 TESTING 缺 SECRET_KEY 启动抛 ValueError，无默认密钥",
+    "非安全方法的 Origin/Referer CSRF 校验（本站与 ALLOWED_ORIGINS 放行，其余 403 CSRF_REJECTED），且先于其他 before_request",
+    "404 / 405（含 Allow 头）/ BUSY 503 / 500 的 /api/ JSON 信封与页面 error.html 两种出口，500 不泄露异常文本",
+    "error_types 异常按 code/http_status/message 输出",
+    "默认 error.html 可渲染、可被项目同名模板覆盖",
+    "请求内 get_conn 同上下文复用、结束时关闭并回滚未提交事务",
+    "CLOCK 默认值与可调用校验",
+    "testing.py 夹具 client / raw_client / clock 本身的行为"
+  ],
+  "not_for": [
+    "写接口要给不带 Origin/Referer 的非浏览器客户端（脚本、服务间调用、移动端原生请求）用：守卫对所有非安全方法生效，没有豁免路由或开关",
+    "错误响应格式不是 {\"error\": {\"code\", \"message\"}}（/api/）+ error.html（页面），或 API 前缀不是 /api/",
+    "存储不是单个 SQLite 文件，或需要每请求多个连接 / 连接池",
+    "需要跨域 CORS 预检或按路由自定义 CSRF 规则（如令牌式 CSRF）"
+  ]
+}

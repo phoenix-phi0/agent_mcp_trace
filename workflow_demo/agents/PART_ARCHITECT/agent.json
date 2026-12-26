@@ -1,0 +1,21 @@
+{
+  "model": "cli:claude/claude-sonnet-5-6",
+  "cost": 5,
+  "effort": "medium",
+  "description": "零件架构师（sonnet，只读）：自己读素材和接口规格，自上而下设计通用零件库——定层级、列计划中的件、写全这一批零件的接口和要求；加零件时在已有约定上继续往下长。不写项目架构、不拆任务、不写代码。",
+  "packages": [],
+  "skills": [
+    "skills/part_library.md"
+  ],
+  "agentic": {
+    "cwd": "work/{project}",
+    "allowed_tools": [
+      "Read",
+      "Glob",
+      "Grep"
+    ],
+    "timeout": 3600,
+    "max_turns": 120
+  },
+  "category": "架构"
+}

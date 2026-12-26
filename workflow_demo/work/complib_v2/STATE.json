@@ -1,0 +1,59 @@
+{
+  "entries": {
+    "auth_core@1": {
+      "since_rev": 1,
+      "status": "active"
+    },
+    "flask_accounts@1": {
+      "since_rev": 1,
+      "status": "active"
+    },
+    "flask_accounts@2": {
+      "since_rev": 1,
+      "status": "active"
+    },
+    "flask_app@1": {
+      "since_rev": 1,
+      "status": "active"
+    },
+    "flask_auth_cookie@1": {
+      "since_rev": 1,
+      "status": "active"
+    },
+    "interval_rules@1": {
+      "since_rev": 1,
+      "status": "active"
+    },
+    "login_required@1": {
+      "since_rev": 2,
+      "status": "active"
+    },
+    "owner_scope@1": {
+      "since_rev": 1,
+      "status": "active"
+    },
+    "owner_scope@2": {
+      "since_rev": 4,
+      "status": "active"
+    },
+    "rename_fields@1": {
+      "since_rev": 1,
+      "status": "active"
+    },
+    "sqlite_store@1": {
+      "since_rev": 1,
+      "status": "active"
+    },
+    "stamp@1": {
+      "since_rev": 1,
+      "status": "active"
+    },
+    "stamp@2": {
+      "since_rev": 5,
+      "status": "active"
+    }
+  },
+  "legacy_attrs": {},
+  "preferred": [],
+  "rev": 7
+}

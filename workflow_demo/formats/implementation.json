@@ -1,0 +1,114 @@
+{
+ "type": "object",
+ "description": "实现记录：工程师做了什么、怎么验证的。代码修改时带 fix_for。",
+ "additionalProperties": false,
+ "required": [
+  "status",
+  "summary",
+  "changes",
+  "error_handling",
+  "verification",
+  "open_issues",
+  "need_architect"
+ ],
+ "properties": {
+  "status": {
+   "enum": [
+    "完成",
+    "部分完成",
+    "无法完成"
+   ]
+  },
+  "summary": {
+   "type": "string",
+   "minLength": 1
+  },
+  "changes": {
+   "type": "array",
+   "items": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+     "target",
+     "action",
+     "detail"
+    ],
+    "properties": {
+     "target": {
+      "type": "string",
+      "minLength": 1,
+      "description": "文件/模块/接口"
+     },
+     "action": {
+      "enum": [
+       "新增",
+       "修改",
+       "删除"
+      ]
+     },
+     "detail": {
+      "type": "string"
+     }
+    }
+   }
+  },
+  "error_handling": {
+   "type": "array",
+   "items": {
+    "type": "string"
+   }
+  },
+  "verification": {
+   "type": "object",
+   "additionalProperties": false,
+   "required": [
+    "executed",
+    "method",
+    "result"
+   ],
+   "properties": {
+    "executed": {
+     "type": "boolean",
+     "description": "真的跑过测试才写 true"
+    },
+    "method": {
+     "type": "string",
+     "description": "实际运行的命令"
+    },
+    "result": {
+     "type": "string",
+     "description": "通过/失败数和失败用例名；没跑写「未执行」"
+    }
+   }
+  },
+  "open_issues": {
+   "type": "array",
+   "items": {
+    "type": "string"
+   }
+  },
+  "need_architect": {
+   "type": "array",
+   "items": {
+    "type": "string"
+   },
+   "description": "和约定有关、要架构师定的问题：约定之间冲突、约定没写到、照约定写不通。写了会先交架构师裁决；没有就留空"
+  },
+  "fix_for": {
+   "type": "string",
+   "description": "代码修改时：针对返工要求里的哪一条"
+  },
+  "blueprint_defect": {
+   "type": "object",
+   "description": "蓝图缺陷，可选。只在按蓝图装配的项目（项目根目录有 BLUEPRINT.json）里返工时用，别的情况不写这个字段。返工要求的原因在锁定层、实体定义或组件清单，只改专用件做不到时才写；写了流程就退回蓝图设计并重新装配。不要去改锁定文件，专用件自己的错不要写",
+   "additionalProperties": false,
+   "required": ["cause", "entity", "files", "detail"],
+   "properties": {
+    "cause": {"enum": ["锁定层", "实体", "组件清单"], "description": "锁定层：BLUEPRINT.json 的 locked_files 或组件库 _lib 里的文件；实体：model.entity 的字段或约束；组件清单：该用的标准件没装或没接上"},
+    "entity": {"type": "string", "minLength": 1, "description": "涉及的实体名，和 model.entity 里写的一样；不止一个实体或和具体实体无关时写「全部」"},
+    "files": {"type": "array", "minItems": 1, "items": {"type": "string", "minLength": 1}, "description": "涉及的文件（相对项目目录）"},
+    "detail": {"type": "string", "minLength": 1, "description": "缺什么、错在哪、证据是什么，写到架构师能直接改蓝图设计"}
+   }
+  }
+ }
+}

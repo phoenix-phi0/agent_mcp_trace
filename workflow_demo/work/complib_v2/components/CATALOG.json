@@ -1,0 +1,1011 @@
+{
+  "blocks": [
+    {
+      "depends": [],
+      "exclusive_patterns": [
+        "\\bBEGIN\\b",
+        "\\.commit\\(",
+        "sqlite3\\.connect",
+        "\\.executescript\\("
+      ],
+      "files": {
+        "sqlite_store/__init__.py": "aa0f5d434ed4dc491b27a280d21fafd2157c8ba0d807cef21d266dc285e0ba54"
+      },
+      "interface": [
+        {
+          "behavior": "只建连和设 PRAGMA：isolation_level=None、foreign_keys=ON、busy_timeout=<busy_timeout_ms>，row_factory=sqlite3.Row；不建表、不建目录、不开事务。",
+          "errors": [
+            "ValueError：busy_timeout_ms 不是非负 int（含 bool）",
+            "sqlite3.OperationalError：路径不可打开"
+          ],
+          "signature": "connect(path, busy_timeout_ms=5000) -> sqlite3.Connection",
+          "symbol": "connect"
+        },
+        {
+          "behavior": "进入 BEGIN IMMEDIATE，正常退出 COMMIT，任何异常 ROLLBACK 后原样抛出；yield 的就是 conn。",
+          "errors": [
+            "RuntimeError：conn.in_transaction 已为真（嵌套 write_tx 或调用方手工事务），不直通、不替调用方回滚",
+            "sqlite3.OperationalError：等写锁超过 busy_timeout（database is locked）"
+          ],
+          "signature": "write_tx(conn) -> ContextManager[sqlite3.Connection]",
+          "symbol": "write_tx"
+        },
+        {
+          "behavior": "statements 为有序的单条 DDL 序列，在一个 write_tx 内逐句 execute；任一句失败整体回滚（含前面已成功的）。块内不用 executescript。",
+          "errors": [
+            "TypeError：statements 是单个字符串或含非 str 元素",
+            "sqlite3.ProgrammingError：一项里含多条语句",
+            "sqlite3.Error：DDL 执行失败（已整体回滚）",
+            "RuntimeError：已在事务内调用"
+          ],
+          "signature": "init_schema(conn, statements) -> None",
+          "symbol": "init_schema"
+        }
+      ],
+      "kind": "basic",
+      "name": "sqlite_store",
+      "owned_tables": [],
+      "runtime_requires": [
+        "python>=3.8 标准库"
+      ],
+      "source": "workflow_demo/work/wallet_arch_h0/wallet/db.py:48-64",
+      "summary": "SQLite 建连（只设 PRAGMA）、BEGIN IMMEDIATE 写事务（嵌套抛错）、单事务内逐句建表。",
+      "usage": {
+        "contract_json": "项目 CONTRACT.json 顶层 lib 加 {\"block\": \"sqlite_store\", \"version\": 1}；模块 uses 的 ref 写 lib:sqlite_store@1.<符号>，signature/behavior/errors 照抄本条 interface",
+        "copy": "cp -r components/sqlite_store/1/sqlite_store <包>/_lib/sqlite_store",
+        "forbidden": "不得修改 _lib/sqlite_store/ 下任何文件；需要改动请出新版本",
+        "import": "from <包>._lib.sqlite_store import ...",
+        "requires": [
+          "<包>/_lib/__init__.py（可为空文件）",
+          "<包>/_lib/sqlite_store/BLOCK.json（可选，name/version/files/exclusive_patterns，照抄本条；信任根是 CATALOG，不是 BLOCK.json）"
+        ],
+        "target_dir": "<包>/_lib/sqlite_store/"
+      },
+      "version": 1
+    },
+    {
+      "depends": [],
+      "exclusive_patterns": [
+        "generate_password_hash",
+        "check_password_hash"
+      ],
+      "files": {
+        "auth_core/__init__.py": "d52d530e4d6fad7d548048dfa5573101444f2d047628913248dbabd147835bb5"
+      },
+      "interface": [
+        {
+          "behavior": "须在调用方写事务内；username 为 [A-Za-z0-9_]{3,32}，password 为 8–128 个可 UTF-8 编码字符；不区分大小写唯一；插入 users。扩展表（1:1，user_id 主键 REFERENCES users(id)）由项目在同一 write_tx 内写入。hash_method 只给测试用，生产不得传。",
+          "errors": [
+            "auth_core.ValidationError(code=VALIDATION)",
+            "auth_core.UsernameTakenError(code=USERNAME_TAKEN)",
+            "RuntimeError：不在事务内",
+            "TypeError：now 非 int"
+          ],
+          "signature": "register(conn, username, password, now, hash_method=None) -> {id, username}",
+          "symbol": "register"
+        },
+        {
+          "behavior": "须在写事务内；校验口令（未知用户名对假哈希比对防时序），成功插入会话，库里只存 sha256(token)；expires_at=now+ttl。hash_method 只给测试用。",
+          "errors": [
+            "auth_core.InvalidCredentialsError(code=INVALID_CREDENTIALS)：未知用户 / 错口令 / 不可编码输入，同一消息",
+            "RuntimeError：不在事务内",
+            "TypeError/ValueError：now、ttl 非 int 或 ttl<=0"
+          ],
+          "signature": "login(conn, username, password, now, ttl, hash_method=None) -> {token, expires_at, user:{id, username}}",
+          "symbol": "login"
+        },
+        {
+          "behavior": "纯只读（一条 SELECT，不写库不开事务）；expires_at > now 才有效，expires_at == now 返回 None 且不删除；非 str / 空 / 孤立代理 / 未知令牌返回 None。",
+          "errors": [
+            "TypeError：now 非 int"
+          ],
+          "signature": "resolve_session(conn, token, now) -> {id, username} | None",
+          "symbol": "resolve_session"
+        },
+        {
+          "behavior": "须在写事务内；删除该令牌会话，不存在或非法令牌静默忽略。",
+          "errors": [
+            "RuntimeError：不在事务内"
+          ],
+          "signature": "destroy_session(conn, token) -> None",
+          "symbol": "destroy_session"
+        },
+        {
+          "behavior": "只读常量：users(id, username, password_hash, created_at) 与 sessions(id, token_hash, user_id, created_at, expires_at) 的 CREATE TABLE IF NOT EXISTS，由项目拼进 sqlite_store.init_schema。",
+          "errors": [],
+          "signature": "SCHEMA_STATEMENTS: tuple[str, ...]",
+          "symbol": "SCHEMA_STATEMENTS"
+        },
+        {
+          "behavior": "块自有表名。",
+          "errors": [],
+          "signature": "OWNED_TABLES = ('users', 'sessions')",
+          "symbol": "OWNED_TABLES"
+        },
+        {
+          "behavior": "块内错误基类；子类 ValidationError(VALIDATION,400)、UsernameTakenError(USERNAME_TAKEN,409)、InvalidCredentialsError(INVALID_CREDENTIALS,401)。项目 errorhandler 自行映射。",
+          "errors": [],
+          "signature": "class AuthError(Exception): code, http_status, message",
+          "symbol": "AuthError"
+        },
+        {
+          "behavior": "code='VALIDATION'",
+          "errors": [],
+          "signature": "class ValidationError(AuthError)",
+          "symbol": "ValidationError"
+        },
+        {
+          "behavior": "code='USERNAME_TAKEN'",
+          "errors": [],
+          "signature": "class UsernameTakenError(AuthError)",
+          "symbol": "UsernameTakenError"
+        },
+        {
+          "behavior": "code='INVALID_CREDENTIALS'",
+          "errors": [],
+          "signature": "class InvalidCredentialsError(AuthError)",
+          "symbol": "InvalidCredentialsError"
+        }
+      ],
+      "kind": "basic",
+      "name": "auth_core",
+      "owned_tables": [
+        {
+          "columns": [
+            "id",
+            "username",
+            "password_hash",
+            "created_at"
+          ],
+          "owner": "lib:auth_core@1",
+          "rule": "禁止加列 / ALTER / 重定义；业务属性建 1:1 扩展表（user_id INTEGER PRIMARY KEY REFERENCES users(id)），与 register 同一 write_tx 写入",
+          "table": "users"
+        },
+        {
+          "columns": [
+            "id",
+            "token_hash",
+            "user_id",
+            "created_at",
+            "expires_at"
+          ],
+          "owner": "lib:auth_core@1",
+          "rule": "只由本块读写",
+          "table": "sessions"
+        }
+      ],
+      "pairs_with": [
+        "sqlite_store@1（事务入口 write_tx、init_schema）"
+      ],
+      "runtime_requires": [
+        "Werkzeug"
+      ],
+      "source": "workflow_demo/work/library1/library/services/accounts.py:20-110",
+      "summary": "用户注册、登录（建会话）、会话解析（纯只读）、注销；无角色；令牌只存摘要，假哈希防时序，孤立代理安全。",
+      "usage": {
+        "contract_json": "项目 CONTRACT.json 顶层 lib 加 {\"block\": \"auth_core\", \"version\": 1}；模块 uses 的 ref 写 lib:auth_core@1.<符号>，signature/behavior/errors 照抄本条 interface",
+        "copy": "cp -r components/auth_core/1/auth_core <包>/_lib/auth_core",
+        "forbidden": "不得修改 _lib/auth_core/ 下任何文件；需要改动请出新版本",
+        "import": "from <包>._lib.auth_core import ...",
+        "requires": [
+          "<包>/_lib/__init__.py（可为空文件）",
+          "<包>/_lib/auth_core/BLOCK.json（可选，name/version/files/exclusive_patterns，照抄本条；信任根是 CATALOG，不是 BLOCK.json）"
+        ],
+        "target_dir": "<包>/_lib/auth_core/"
+      },
+      "version": 1
+    },
+    {
+      "depends": [],
+      "exclusive_patterns": [],
+      "files": {
+        "flask_auth_cookie/__init__.py": "e5367911531a45bdfb490bf1089d7805bd1e2decad5f59e23272ea0d967d819b"
+      },
+      "interface": [
+        {
+          "behavior": "返回 load_user 供 app.before_request 注册：读 cookie，设 g.session_token（无则 None）和 g.user=resolve(token)（无令牌时 None 且不调用 resolve）。resolve(token) 由项目绑定当前连接和时钟，如 lambda t: auth_core.resolve_session(get_db(), t, now())。",
+          "errors": [
+            "TypeError：resolve 不可调用",
+            "resolve 抛出的异常原样上抛"
+          ],
+          "signature": "make_load_user(resolve, cookie_name=None) -> Callable[[], None]",
+          "symbol": "make_load_user"
+        },
+        {
+          "behavior": "g.user 为 None 时抛 UnauthenticatedError，否则调用视图。项目用 errorhandler 映射为自己的 401 JSON。",
+          "errors": [
+            "flask_auth_cookie.UnauthenticatedError(code=UNAUTHENTICATED, http_status=401)"
+          ],
+          "signature": "login_required_api(view) -> view",
+          "symbol": "login_required_api"
+        },
+        {
+          "behavior": "g.user 为 None 时返回 302 跳转 /login，否则调用视图。",
+          "errors": [],
+          "signature": "login_required_web(view) -> view",
+          "symbol": "login_required_web"
+        },
+        {
+          "behavior": "写会话 cookie：HttpOnly 固定；其余取 显式入参 > app.config(AUTH_COOKIE_NAME/AUTH_COOKIE_SECURE/AUTH_COOKIE_SAMESITE/AUTH_COOKIE_PATH/AUTH_COOKIE_MAX_AGE) > 默认(auth_token/True/Lax/'/'/None)。max_age 应等于 login 的 ttl。",
+          "errors": [
+            "ValueError：token 不是非空 str"
+          ],
+          "signature": "set_session_cookie(response, token, max_age=None, *, cookie_name=None, secure=None, samesite=None, path=None) -> response",
+          "symbol": "set_session_cookie"
+        },
+        {
+          "behavior": "同名同 path 写过期 cookie 清除会话 cookie。",
+          "errors": [],
+          "signature": "clear_session_cookie(response, *, cookie_name=None, secure=None, samesite=None, path=None) -> response",
+          "symbol": "clear_session_cookie"
+        },
+        {
+          "behavior": "API 守卫未登录时抛出。",
+          "errors": [],
+          "signature": "class UnauthenticatedError(Exception): code='UNAUTHENTICATED', http_status=401, message",
+          "symbol": "UnauthenticatedError"
+        }
+      ],
+      "kind": "adapter",
+      "name": "flask_auth_cookie",
+      "owned_tables": [],
+      "pairs_with": [
+        "auth_core@1（resolve 通常包 auth_core.resolve_session）"
+      ],
+      "runtime_requires": [
+        "Flask",
+        "Werkzeug"
+      ],
+      "source": "workflow_demo/work/todo_site2/app/auth/guards.py:12-58",
+      "summary": "Flask cookie 会话：before_request 加载用户、API 守卫（抛 UnauthenticatedError）、页面守卫（跳 /login）、安全默认的 cookie 读写。令牌走请求头的纯 API 项目不选本块。",
+      "usage": {
+        "contract_json": "项目 CONTRACT.json 顶层 lib 加 {\"block\": \"flask_auth_cookie\", \"version\": 1}；模块 uses 的 ref 写 lib:flask_auth_cookie@1.<符号>，signature/behavior/errors 照抄本条 interface",
+        "copy": "cp -r components/flask_auth_cookie/1/flask_auth_cookie <包>/_lib/flask_auth_cookie",
+        "forbidden": "不得修改 _lib/flask_auth_cookie/ 下任何文件；需要改动请出新版本",
+        "import": "from <包>._lib.flask_auth_cookie import ...",
+        "requires": [
+          "<包>/_lib/__init__.py（可为空文件）",
+          "<包>/_lib/flask_auth_cookie/BLOCK.json（可选，name/version/files/exclusive_patterns，照抄本条；信任根是 CATALOG，不是 BLOCK.json）"
+        ],
+        "target_dir": "<包>/_lib/flask_auth_cookie/"
+      },
+      "version": 1
+    },
+    {
+      "covered": [
+        "启动时 init_db 在无事务连接上执行一次；init_db 抛异常原样抛出、不返回 app",
+        "非 TESTING 缺 SECRET_KEY 启动抛 ValueError，无默认密钥",
+        "非安全方法的 Origin/Referer CSRF 校验（本站与 ALLOWED_ORIGINS 放行，其余 403 CSRF_REJECTED），且先于其他 before_request",
+        "404 / 405（含 Allow 头）/ BUSY 503 / 500 的 /api/ JSON 信封与页面 error.html 两种出口，500 不泄露异常文本",
+        "error_types 异常按 code/http_status/message 输出",
+        "默认 error.html 可渲染、可被项目同名模板覆盖",
+        "请求内 get_conn 同上下文复用、结束时关闭并回滚未提交事务",
+        "CLOCK 默认值与可调用校验",
+        "testing.py 夹具 client / raw_client / clock 本身的行为"
+      ],
+      "depends": [
+        "sqlite_store@1"
+      ],
+      "exclusive_patterns": [
+        "request\\.headers\\.get\\(\\s*['\"](?:Origin|Referer)['\"]",
+        "errorhandler\\(\\s*(?:404|405|500|Exception|HTTPException)\\b",
+        "register_error_handler\\(\\s*(?:404|405|500|Exception|HTTPException)\\b"
+      ],
+      "files": {
+        "flask_app/BLOCK.json": "272ec8b491b888d8f2ebe2d29189bfb59a99782165a4db31adb439fdac31da3b",
+        "flask_app/__init__.py": "6393114e4e574ccc4a01e5e405d4d1ef488f9fdbb93f168a6b53f2f91549f8fe",
+        "flask_app/templates/error.html": "ce684aeefbbd32ed8115e568fa7a07d1e001c64b580d8bf4e5e61334545605ab",
+        "flask_app/testing.py": "6624dfc60d5b25b9eb7c2018389de1af6dfed1438b11c746fe1984e4f8a5abcd"
+      },
+      "guarantees": [
+        {
+          "id": "factory",
+          "test": "tests/test_contract.py::TestFactory",
+          "title": "工厂与启动"
+        },
+        {
+          "id": "csrf",
+          "test": "tests/test_contract.py::TestCsrf",
+          "title": "Origin/Referer CSRF 守卫"
+        },
+        {
+          "id": "errors",
+          "test": "tests/test_contract.py::TestErrors",
+          "title": "统一错误出口"
+        },
+        {
+          "id": "conn_clock",
+          "test": "tests/test_contract.py::TestConnClock",
+          "title": "请求内连接与 CLOCK"
+        },
+        {
+          "id": "fixtures",
+          "test": "tests/test_contract.py::TestFixtures",
+          "title": "testing.py 夹具"
+        }
+      ],
+      "interface": [
+        {
+          "behavior": "校验 config（DATABASE 必填；BUSY_TIMEOUT_MS 默认 5000；CLOCK 默认 int(time.time())；ALLOWED_ORIGINS 默认 []；非 TESTING 必须有 SECRET_KEY）→ Flask(import_name) 并写入配置 → 用 sqlite_store.connect 开一条无事务连接调 init_db(conn)，里面的写必须走 write_tx，结束后关闭 → 注册连接回收、CSRF 守卫（第一个 before_request）、统一错误出口（error_types 各类按 code/http_status/message；404/405/BUSY 503/500 固定）、默认 error.html → 按序注册 blueprints。import_name 决定项目 templates/ 位置，项目 templates/error.html 优先于块默认模板。",
+          "errors": [
+            "init_db 抛出的异常原样上抛（不返回 app）",
+            "RuntimeError：init_db 结束时连接仍在事务中（已回滚）",
+            "ValueError：配置非法，或非 TESTING 且 SECRET_KEY 缺失/为空",
+            "TypeError：config 不是 dict、init_db 不可调用、blueprints 元素不是 Blueprint、error_types 元素不是 Exception 子类"
+          ],
+          "signature": "create_app_base(import_name, config, *, init_db, blueprints=(), error_types=()) -> Flask",
+          "symbol": "create_app_base"
+        },
+        {
+          "behavior": "应用上下文内首次调用用 sqlite_store.connect(DATABASE, BUSY_TIMEOUT_MS) 建连，同一上下文复用；上下文结束时关闭，仍在事务中先回滚。写操作用 with sqlite_store.write_tx(get_conn())。",
+          "errors": [
+            "RuntimeError：应用上下文外调用",
+            "sqlite3.OperationalError：库文件打不开"
+          ],
+          "signature": "get_conn() -> sqlite3.Connection",
+          "symbol": "get_conn"
+        },
+        {
+          "behavior": "app.test_client()，environ_base 带 HTTP_ORIGIN=http://localhost，写请求通过 CSRF 守卫。依赖项目定义的 app 夹具。",
+          "errors": [],
+          "signature": "pytest 夹具 client(app) -> FlaskClient",
+          "symbol": "testing.client"
+        },
+        {
+          "behavior": "app.test_client()，不带 Origin/Referer，用来测 CSRF 拒绝。依赖项目定义的 app 夹具。",
+          "errors": [],
+          "signature": "pytest 夹具 raw_client(app) -> FlaskClient",
+          "symbol": "testing.raw_client"
+        },
+        {
+          "behavior": "可控时钟，项目在 app 夹具里放进配置 CLOCK。",
+          "errors": [],
+          "signature": "pytest 夹具 clock() -> FakeClock；FakeClock(start=1700000000)：__call__() -> int、advance(seconds) -> int、set(value) -> int",
+          "symbol": "testing.clock"
+        }
+      ],
+      "kind": "app_factory",
+      "name": "flask_app",
+      "not_for": [
+        "写接口要给不带 Origin/Referer 的非浏览器客户端（脚本、服务间调用、移动端原生请求）用：守卫对所有非安全方法生效，没有豁免路由或开关",
+        "错误响应格式不是 {\"error\": {\"code\", \"message\"}}（/api/）+ error.html（页面），或 API 前缀不是 /api/",
+        "存储不是单个 SQLite 文件，或需要每请求多个连接 / 连接池",
+        "需要跨域 CORS 预检或按路由自定义 CSRF 规则（如令牌式 CSRF）"
+      ],
+      "owned_tables": [],
+      "pairs_with": [
+        "flask_auth_cookie@1（身份加载钩子注册在 CSRF 守卫之后）",
+        "auth_core@1"
+      ],
+      "runtime_requires": [
+        "Flask",
+        "Werkzeug"
+      ],
+      "source": "workflow_demo/work/booking_b2/booking/app.py:22-103, booking/db.py:26-59",
+      "summary": "Flask 应用工厂：启动在无事务连接上调 init_db、Origin/Referer CSRF 守卫、统一错误出口（/api/ JSON 信封与 error.html，404/405/BUSY 503/500 固定，error_types 接项目异常）、请求内 get_conn、配置键 CLOCK、缺 SECRET_KEY 启动失败；testing.py 带 client/raw_client/clock 夹具。",
+      "test_requires": [
+        "pytest（只有契约测试与项目 conftest 需要；testing.py 不 import pytest，取已加载的 pytest）"
+      ],
+      "usage": {
+        "conftest": "tests/conftest.py：from <包>._lib.flask_app.testing import client, raw_client, clock，再定义 app 夹具（CLOCK 用 clock）",
+        "contract_json": "项目 CONTRACT.json 顶层 lib 加 {\"block\": \"flask_app\", \"version\": 1}；模块 uses 的 ref 写 lib:flask_app@1.<符号>，signature/behavior/errors 照抄本条 interface；验收项写 flask_app@1+保证组 id",
+        "contract_test": "块契约测试不复制进项目：COMPLIB_LIB_DIR=<项目>/<包>/_lib python -m pytest -q components/flask_app/1/tests（被测文件取自 vendoring 副本，不 import 项目包）",
+        "copy": "cp -r components/flask_app/1/flask_app <包>/_lib/flask_app（同时须已复制 sqlite_store@1 到 <包>/_lib/sqlite_store）",
+        "forbidden": "不得修改 _lib/flask_app/ 下任何文件（含 testing.py、templates/error.html）；需要改动请出新版本",
+        "import": "from <包>._lib.flask_app import create_app_base, get_conn",
+        "requires": [
+          "<包>/_lib/__init__.py（可为空文件）",
+          "<包>/_lib/sqlite_store/（sqlite_store@1，块内 from .. import sqlite_store）",
+          "<包>/_lib/flask_app/BLOCK.json（可选，照抄本条；信任根是 CATALOG，不是 BLOCK.json）"
+        ],
+        "skeleton": "app.py：create_app(config) 内调 create_app_base(__name__, cfg, init_db=init_db, blueprints=(...), error_types=(AppError,))；后续模块在约定里写明向骨架 app.py 的 blueprints 追加一行。不用 importlib 探测蓝图。",
+        "target_dir": "<包>/_lib/flask_app/"
+      },
+      "version": 1
+    },
+    {
+      "covered": [
+        "注册：输入校验、不区分大小写重名、口令加盐哈希、注册不自动登录、失败不落库",
+        "登录：凭据错统一 401 消息、未知用户名防时序、令牌只存摘要、已登录再登录替换旧会话",
+        "登出：删除会话、清 cookie、旧令牌失效、未登录 API 登出 401",
+        "会话 cookie 属性（HttpOnly / Secure / SameSite / Path / Max-Age）与 TTL 边界（clock() >= expires_at 失效）",
+        "身份加载 g.user / g.session_token，CSRF → 身份加载 → 视图的顺序",
+        "login_required_api 未登录 401 UNAUTHENTICATED 信封、login_required_web 跳 /login（守卫本身的行为；哪些项目路由挂了守卫仍归项目测）",
+        "注册 / 登录 / 登出页面与默认模板的渲染、表单字段、error/username 回填、同名模板覆盖",
+        "install_accounts 的参数校验、路由前缀",
+        "testing.py 夹具 login_as 本身的行为"
+      ],
+      "depends": [
+        "sqlite_store@1",
+        "auth_core@1",
+        "flask_auth_cookie@1"
+      ],
+      "exclusive_patterns": [
+        "make_load_user\\(",
+        "set_session_cookie\\(",
+        "clear_session_cookie\\(",
+        "resolve_session\\("
+      ],
+      "files": {
+        "flask_accounts/BLOCK.json": "58f23331e49bce58ef41ef0c77ffbbfe67f1442d67d148fae6fe31f76a6199af",
+        "flask_accounts/__init__.py": "b08e486fdea8e77bd8184b1a2c0d4bc6f224d5bd1cf2a859ca2922a964d5c9fd",
+        "flask_accounts/templates/login.html": "de3cf7d8f0c84da3bd4ce54c4d76da2c3fdde47dba97c28c90182ca12ec367d1",
+        "flask_accounts/templates/register.html": "6fa457670c7ac53bd097adaf62c9707620016d60c3c0e59616b70c2aad98f1da",
+        "flask_accounts/testing.py": "5aeca3fd203775ab15e4aeb3037bf12c05fa45d6661fef647c82fb0cfaf90622"
+      },
+      "guarantees": [
+        {
+          "id": "register",
+          "test": "tests/test_contract.py::TestRegister",
+          "title": "注册（API 与页面）"
+        },
+        {
+          "id": "session",
+          "test": "tests/test_contract.py::TestSession",
+          "title": "登录、登出与会话 cookie"
+        },
+        {
+          "id": "identity",
+          "test": "tests/test_contract.py::TestIdentity",
+          "title": "身份加载器与钩子顺序"
+        },
+        {
+          "id": "pages",
+          "test": "tests/test_contract.py::TestPages",
+          "title": "默认页面模板、表单字段与上下文变量"
+        },
+        {
+          "id": "install",
+          "test": "tests/test_contract.py::TestInstall",
+          "title": "install_accounts 参数、前缀与 vendoring 副本"
+        },
+        {
+          "id": "fixtures",
+          "test": "tests/test_contract.py::TestFixtures",
+          "title": "testing.py 夹具 login_as"
+        }
+      ],
+      "interface": [
+        {
+          "behavior": "在 create_app_base 返回的 app 上：校验参数与配置 ACCOUNTS_SESSION_TTL（默认 604800）→ 记入 app.extensions['flask_accounts'] → app.before_request 注册身份加载器（flask_auth_cookie.make_load_user，resolve 用 auth_core.resolve_session(get_conn(), token, clock())，排在 CSRF 守卫之后）→ 登记 auth_core.AuthError 与 flask_auth_cookie.UnauthenticatedError 的错误出口（/api/ JSON 信封，其他 error.html）→ 注册 accounts_api_bp（api_prefix 下 POST /register 201、/login 200+cookie、/logout 200）与 accounts_web_bp（url_prefix 下 GET/POST /register、/login，POST /logout；模板 register.html/login.html，上下文 error、username，项目同名模板优先）。骨架传 get_conn=flask_app.get_conn、clock=app.config['CLOCK']。",
+          "errors": [
+            "TypeError：app 不是 Flask、get_conn/clock 不可调用、前缀不是字符串",
+            "ValueError：url_prefix 格式错或在 /api 下；api_prefix 不是 /api 或 /api/...；login_redirect 不是本站绝对路径；ACCOUNTS_SESSION_TTL 不是正整数",
+            "RuntimeError：同一 app 重复安装",
+            "路由错误：400 VALIDATION、409 USERNAME_TAKEN、401 INVALID_CREDENTIALS、401 UNAUTHENTICATED（/api/ 为 JSON 信封；页面重新渲染表单）"
+          ],
+          "signature": "install_accounts(app, *, get_conn, clock, url_prefix='', api_prefix='/api', login_redirect='/') -> None",
+          "symbol": "install_accounts"
+        },
+        {
+          "behavior": "块自有表 users、sessions 的建表语句；项目 init_db 里 sqlite_store.init_schema(conn, SCHEMA_STATEMENTS + 业务表)。块不自己建表。",
+          "errors": [],
+          "signature": "SCHEMA_STATEMENTS: tuple[str, ...]（即 auth_core.SCHEMA_STATEMENTS）",
+          "symbol": "SCHEMA_STATEMENTS"
+        },
+        {
+          "behavior": "经真实路由 POST <api_prefix>/register（201 或 409 USERNAME_TAKEN）再 POST <api_prefix>/login（须 200），会话 cookie 留在 client 上；client 用 flask_app.testing.client。",
+          "errors": [
+            "AssertionError：任一步状态不对（口令错、无 Origin 被 CSRF 拒绝、app 未装本块）"
+          ],
+          "signature": "pytest 夹具 login_as() -> 函数 login_as(client, username, password) -> {id, username}",
+          "symbol": "testing.login_as"
+        }
+      ],
+      "kind": "feature",
+      "name": "flask_accounts",
+      "not_for": [
+        "注册须与业务记录同成同败（同一事务里建用户和业务行）",
+        "注册要额外字段或验证步骤（邮箱、确认口令、验证码、邀请码等）",
+        "角色权限"
+      ],
+      "owned_tables": [],
+      "pairs_with": [
+        "flask_app@1（必需：app 由 create_app_base 建出；install_accounts 在其返回后调用，get_conn 传 flask_app.get_conn）"
+      ],
+      "runtime_requires": [
+        "Flask",
+        "Werkzeug"
+      ],
+      "source": "workflow_demo/work/booking_b2/booking/api.py:37-68, booking/web.py:34-85",
+      "summary": "账号功能块：install_accounts 在 flask_app 建出的 app 上装注册 / 登录 / 登出（API 在 /api 下、页面 register.html/login.html 可被同名模板覆盖）和身份加载器，顺序 CSRF → 身份加载 → 视图；testing.py 带 login_as 夹具。",
+      "test_requires": [
+        "pytest（只有契约测试与项目 conftest 需要；testing.py 不 import pytest，取已加载的 pytest）"
+      ],
+      "usage": {
+        "conftest": "tests/conftest.py：from <包>._lib.flask_app.testing import client, raw_client, clock；from <包>._lib.flask_accounts.testing import login_as；再定义 app 夹具（CLOCK 用 clock）",
+        "contract_json": "项目 CONTRACT.json 顶层 lib 加 {\"block\": \"flask_accounts\", \"version\": 1}（及三个依赖块与 flask_app）；模块 uses 的 ref 写 lib:flask_accounts@1.<符号>，signature/behavior/errors 照抄本条 interface；验收项写 flask_accounts@1+保证组 id；data_model 里 users、sessions 标 owner: \"lib:auth_core@1\"",
+        "contract_test": "块契约测试不复制进项目：COMPLIB_LIB_DIR=<项目>/<包>/_lib python -m pytest -q components/flask_accounts/1/tests（被测文件取自 vendoring 副本，不 import 项目包）",
+        "copy": "cp -r components/flask_accounts/1/flask_accounts <包>/_lib/flask_accounts（同时须已复制 sqlite_store@1、auth_core@1、flask_auth_cookie@1 与 flask_app@1 到 <包>/_lib/）",
+        "forbidden": "不得修改 _lib/flask_accounts/ 下任何文件（含 testing.py、templates/）；需要改动请出新版本",
+        "import": "from <包>._lib.flask_accounts import install_accounts, SCHEMA_STATEMENTS",
+        "requires": [
+          "<包>/_lib/__init__.py（可为空文件）",
+          "<包>/_lib/sqlite_store/、<包>/_lib/auth_core/、<包>/_lib/flask_auth_cookie/（三个 @1 块，块内 from .. import ...）",
+          "<包>/_lib/flask_app/（flask_app@1：app 由 create_app_base 建出，提供 CSRF 守卫、错误出口、error.html、CLOCK、get_conn）",
+          "<包>/_lib/flask_accounts/BLOCK.json（可选，照抄本条；信任根是 CATALOG，不是 BLOCK.json）"
+        ],
+        "skeleton": "app.py：app = create_app_base(__name__, cfg, init_db=init_db, blueprints=(...), error_types=(AppError,))；install_accounts(app, get_conn=get_conn, clock=app.config['CLOCK'])；return app。init_db 用 init_schema(conn, SCHEMA_STATEMENTS + 业务表)。账号模块整个由本块覆盖，不另设账号模块；后续模块在约定里写明向骨架 app.py 的 blueprints 追加一行。不用 importlib 探测蓝图。",
+        "target_dir": "<包>/_lib/flask_accounts/"
+      },
+      "version": 1
+    },
+    {
+      "covered": [
+        "注册：输入校验、不区分大小写重名、口令加盐哈希、注册不自动登录、失败不落库、成功不 flash",
+        "登录：凭据错统一 401 消息、未知用户名防时序、令牌只存摘要、已登录再登录替换旧会话、不支持 next 回跳",
+        "登出：删除会话、清 cookie、旧令牌失效、未登录 API 登出 401",
+        "会话 cookie 属性（HttpOnly / Secure / SameSite / Path / Max-Age）与 TTL 边界（clock() >= expires_at 失效）",
+        "身份加载 g.user / g.session_token，CSRF → 身份加载 → 视图的顺序，安装后注册的钩子可见 g.user",
+        "login_required_api 未登录 401 UNAUTHENTICATED 信封、login_required_web 跳 /login（守卫本身的行为；包顶层 re-export；哪些项目路由挂了守卫仍归项目测）",
+        "注册 / 登录 / 登出页面与默认模板的渲染、表单字段、error/username 回填、同名模板覆盖、已登录访问 /login 仍渲染表单",
+        "install_accounts 的参数校验、api_prefix 路由、extensions 五键集合",
+        "testing.py 夹具 login_as 本身的行为"
+      ],
+      "depends": [
+        "sqlite_store@1",
+        "auth_core@1",
+        "flask_auth_cookie@1",
+        "flask_app@1"
+      ],
+      "exclusive_patterns": [
+        "make_load_user\\(",
+        "set_session_cookie\\(",
+        "clear_session_cookie\\(",
+        "resolve_session\\("
+      ],
+      "files": {
+        "flask_accounts/BLOCK.json": "bc80e0f6110ad476742b815d0c4af0364d3ea6f37a1547a9f80fc420d76c3faf",
+        "flask_accounts/__init__.py": "a2aa17358423b35c57aafc526ca983a1dbf05794e28cc8661b634c35ec0bc58b",
+        "flask_accounts/templates/login.html": "de3cf7d8f0c84da3bd4ce54c4d76da2c3fdde47dba97c28c90182ca12ec367d1",
+        "flask_accounts/templates/register.html": "6fa457670c7ac53bd097adaf62c9707620016d60c3c0e59616b70c2aad98f1da",
+        "flask_accounts/testing.py": "ab4b65ef82ddc7e298320f55e175f459e463f8460e7f35b44580cbef37e488bf"
+      },
+      "guarantees": [
+        {
+          "id": "register",
+          "test": "tests/test_contract.py::TestRegister",
+          "title": "注册（API 与页面）"
+        },
+        {
+          "id": "session",
+          "test": "tests/test_contract.py::TestSession",
+          "title": "登录、登出与会话 cookie"
+        },
+        {
+          "id": "identity",
+          "test": "tests/test_contract.py::TestIdentity",
+          "title": "身份加载器与钩子顺序"
+        },
+        {
+          "id": "pages",
+          "test": "tests/test_contract.py::TestPages",
+          "title": "默认页面模板、表单字段与上下文变量"
+        },
+        {
+          "id": "install",
+          "test": "tests/test_contract.py::TestInstall",
+          "title": "install_accounts 参数、前缀与 vendoring 副本"
+        },
+        {
+          "id": "fixtures",
+          "test": "tests/test_contract.py::TestFixtures",
+          "title": "testing.py 夹具 login_as"
+        }
+      ],
+      "interface": [
+        {
+          "behavior": "在 create_app_base 返回的 app 上：校验参数与配置 ACCOUNTS_SESSION_TTL（默认 604800）→ app.extensions['flask_accounts'] = 恰好 {get_conn, clock, api_prefix, login_redirect, login_url='/login'} 五键 → app.before_request 注册身份加载器（flask_auth_cookie.make_load_user，resolve 用 auth_core.resolve_session(get_conn(), token, clock())；它是安装时最后一个 before_request，CSRF 守卫仍是第一个）→ 登记 auth_core.AuthError 与 flask_auth_cookie.UnauthenticatedError 的错误出口（/api/ JSON 信封，其他 error.html）→ 注册 accounts_api_bp（api_prefix 下 POST /register 201、/login 200+cookie、/logout 200）与 accounts_web_bp（无前缀，固定 GET/POST /register、/login，POST /logout；成功注册 302 /login 且不 flash；登录 302 login_redirect 且忽略 next；已登录 GET /login 仍 200 渲染表单）。骨架传 get_conn=flask_app.get_conn、clock=app.config['CLOCK']。项目钩子须在 install_accounts 之后注册，之后注册的 before_request 只许设 g 上项目字段或对项目自己的路由拒绝请求。",
+          "errors": [
+            "TypeError：app 不是 Flask、get_conn/clock 不可调用、api_prefix 或 login_redirect 不是字符串；传 url_prefix（已删）也是 TypeError",
+            "ValueError：api_prefix 不是 /api 或 /api/...；login_redirect 不是本站绝对路径；ACCOUNTS_SESSION_TTL 不是正整数",
+            "RuntimeError：同一 app 重复安装",
+            "路由错误：400 VALIDATION、409 USERNAME_TAKEN、401 INVALID_CREDENTIALS、401 UNAUTHENTICATED（/api/ 为 JSON 信封；页面重新渲染表单）"
+          ],
+          "signature": "install_accounts(app, *, get_conn, clock, api_prefix='/api', login_redirect='/') -> None",
+          "symbol": "install_accounts"
+        },
+        {
+          "behavior": "与 flask_auth_cookie 同名守卫是同一对象；API 守卫未登录抛 UnauthenticatedError（401 UNAUTHENTICATED），页面守卫 302 /login。",
+          "errors": [
+            "flask_auth_cookie.UnauthenticatedError(code=UNAUTHENTICATED, http_status=401)：API 守卫未登录"
+          ],
+          "signature": "flask_accounts.login_required_api、flask_accounts.login_required_web（flask_auth_cookie 同名对象的 re-export，列入 __all__）",
+          "symbol": "login_required_api/login_required_web"
+        },
+        {
+          "behavior": "块自有表 users、sessions 的建表语句；项目 init_db 里 sqlite_store.init_schema(conn, SCHEMA_STATEMENTS + 业务表)。块不自己建表。",
+          "errors": [],
+          "signature": "SCHEMA_STATEMENTS: tuple[str, ...]（即 auth_core.SCHEMA_STATEMENTS）",
+          "symbol": "SCHEMA_STATEMENTS"
+        },
+        {
+          "behavior": "经真实路由 POST <api_prefix>/register（201 或 409 USERNAME_TAKEN）再 POST <api_prefix>/login（须 200），会话 cookie 留在 client 上；client 用 flask_app.testing.client。",
+          "errors": [
+            "AssertionError：任一步状态不对（口令错、无 Origin 被 CSRF 拒绝、app 未装本块）"
+          ],
+          "signature": "pytest 夹具 login_as() -> 函数 login_as(client, username, password) -> {id, username}",
+          "symbol": "testing.login_as"
+        }
+      ],
+      "kind": "feature",
+      "name": "flask_accounts",
+      "not_for": [
+        "已登录访问 /login 要跳转",
+        "注册成功要 flash 提示",
+        "登录 next 回跳",
+        "非根路径挂载",
+        "非浏览器写客户端（CSRF 守卫是第一个钩子，写请求须带同源 Origin）",
+        "注册时选角色，或角色行须与用户行同事务写入"
+      ],
+      "owned_tables": [],
+      "pairs_with": [],
+      "runtime_requires": [
+        "Flask",
+        "Werkzeug"
+      ],
+      "source": "workflow_demo/work/booking_b2/booking/api.py:37-68, booking/web.py:34-85",
+      "summary": "账号功能块 @2：install_accounts 去掉 url_prefix（页面固定挂根路径 /register、/login、/logout，API 在 api_prefix 下）；包顶层 re-export login_required_api / login_required_web；extensions 恰五键；固定行为（已登录访问 /login 仍渲染表单、注册成功不 flash、登录不支持 next 回跳）；CONTRACT 含「挂接点」一节；testing.py 带 login_as。",
+      "test_requires": [
+        "pytest（只有契约测试与项目 conftest 需要；testing.py 不 import pytest，取已加载的 pytest）"
+      ],
+      "usage": {
+        "conftest": "tests/conftest.py：from <包>._lib.flask_app.testing import client, raw_client, clock；from <包>._lib.flask_accounts.testing import login_as；再定义 app 夹具（CLOCK 用 clock）",
+        "contract_json": "项目 CONTRACT.json 顶层 lib 加 {\"block\": \"flask_accounts\", \"version\": 2}（及三个依赖块与 flask_app）；模块 uses 的 ref 写 lib:flask_accounts@2.<符号>，signature/behavior/errors 照抄本条 interface；验收项写 flask_accounts@2+保证组 id；data_model 里 users、sessions 标 owner: \"lib:auth_core@1\"",
+        "contract_test": "块契约测试不复制进项目：COMPLIB_LIB_DIR=<项目>/<包>/_lib python -m pytest -q components/flask_accounts/2/tests（被测文件取自 vendoring 副本，不 import 项目包）",
+        "copy": "cp -r components/flask_accounts/2/flask_accounts <包>/_lib/flask_accounts（同时须已复制 sqlite_store@1、auth_core@1、flask_auth_cookie@1 与 flask_app@1 到 <包>/_lib/）",
+        "forbidden": "不得修改 _lib/flask_accounts/ 下任何文件（含 testing.py、templates/）；需要改动请出新版本",
+        "import": "from <包>._lib.flask_accounts import install_accounts, SCHEMA_STATEMENTS, login_required_api, login_required_web",
+        "requires": [
+          "<包>/_lib/__init__.py（可为空文件）",
+          "<包>/_lib/sqlite_store/、<包>/_lib/auth_core/、<包>/_lib/flask_auth_cookie/（三个 @1 块，块内 from .. import ...）",
+          "<包>/_lib/flask_app/（flask_app@1：app 由 create_app_base 建出，提供 CSRF 守卫、错误出口、error.html、CLOCK、get_conn）",
+          "<包>/_lib/flask_accounts/BLOCK.json（随包，在哈希范围内，须与 CATALOG 一致）"
+        ],
+        "skeleton": "app.py：app = create_app_base(__name__, cfg, init_db=init_db, blueprints=(...), error_types=(AppError,))；install_accounts(app, get_conn=get_conn, clock=app.config['CLOCK'])；项目自己的 before_request 在其后注册；return app。init_db 用 init_schema(conn, SCHEMA_STATEMENTS + 业务表)。账号模块整个由本块覆盖，不另设账号模块。不用 importlib 探测蓝图。",
+        "target_dir": "<包>/_lib/flask_accounts/"
+      },
+      "version": 2
+    },
+    {
+      "depends": [],
+      "exclusive_patterns": [],
+      "files": {
+        "owner_scope/__init__.py": "6c23b79b50dbb0616a1a04b4e12f4659939e9ce1c264aada1341c148c51fb288"
+      },
+      "interface": [
+        {
+          "behavior": "工厂：先校验 column；钩子先判 ctx.user is None → RuntimeError（在调用 is_admin 之前）；is_admin 不为 None 且 is_admin(ctx.user) 为真 → {}；否则 {column: ctx.user['id']}。只计算，scope.errors == ()。",
+          "errors": [
+            "TypeError：column 非 str；is_admin 非 None 且不可调用",
+            "ValueError：column 不过 re.fullmatch(r'[A-Za-z_][A-Za-z0-9_]*')（含尾部换行）",
+            "RuntimeError：钩子被调用时 ctx.user 为 None"
+          ],
+          "signature": "make_scope(column='user_id', *, is_admin=None) -> scope(op, ctx)",
+          "symbol": "make_scope"
+        },
+        {
+          "behavior": "op == 'create'：先判 ctx.user is None → RuntimeError；返回新 dict（dict(payload) 加 column=ctx.user['id']，覆盖伪造值，管理员也记自己）。其他 op：原样返回 dict(payload)，不删不改 column（让基座发现不可改列并报 400）。绝不修改入参；accept.errors == ()。",
+          "errors": [
+            "TypeError：column 非 str",
+            "ValueError：column 不过 re.fullmatch(r'[A-Za-z_][A-Za-z0-9_]*')",
+            "RuntimeError：create 且 ctx.user 为 None"
+          ],
+          "signature": "make_accept(column='user_id') -> accept(op, ctx, payload)",
+          "symbol": "make_accept"
+        },
+        {
+          "behavior": "先建两个钩子（参数错误不会半装），再 slots.add('scope', …)、slots.add('accept', …)、slots.register_immutable(column)。",
+          "errors": [
+            "TypeError / ValueError：同工厂",
+            "AttributeError：slots 缺 add / register_immutable"
+          ],
+          "signature": "install(slots, column='user_id', *, is_admin=None) -> None",
+          "symbol": "install"
+        },
+        {
+          "behavior": "常量。",
+          "errors": [],
+          "signature": "BLOCK_NAME = 'owner_scope'；BLOCK_VERSION = 1",
+          "symbol": "BLOCK_NAME / BLOCK_VERSION"
+        }
+      ],
+      "kind": "component",
+      "name": "owner_scope",
+      "owned_tables": [],
+      "runtime_requires": [],
+      "source": "components/owner_scope/1/CONTRACT.md",
+      "summary": "属主隔离组件：scope 钩子（非管理员只看/改自己的行）、accept 钩子（create 时覆盖属主列）、install 挂钩子并登记属主列不可改。",
+      "usage": {
+        "contract_json": "项目 CONTRACT.json 顶层 lib 加 {\"block\": \"owner_scope\", \"version\": 1}；模块 uses 的 ref 写 lib:owner_scope@1.<符号>，signature/behavior/errors 照抄本条 interface",
+        "copy": "cp -r components/owner_scope/1/owner_scope <包>/_lib/owner_scope",
+        "forbidden": "不得修改 _lib/owner_scope/ 下任何文件；需要改动请出新版本",
+        "import": "from <包>._lib.owner_scope import make_scope, make_accept, install",
+        "requires": [
+          "<包>/_lib/__init__.py（可为空文件）"
+        ],
+        "target_dir": "<包>/_lib/owner_scope/"
+      },
+      "version": 1
+    },
+    {
+      "depends": [],
+      "exclusive_patterns": [],
+      "files": {
+        "stamp/__init__.py": "6cc03c1e16bb8d21cb11f8327973a0d47ecb09c3ccac5ba544aeb71eed914a10"
+      },
+      "interface": [
+        {
+          "behavior": "op == 'create'：返回新 dict（payload 拷贝），column = ctx.now（覆盖已有/伪造值）。其他 op：返回 dict(payload) 拷贝，不添加该列。不改入参；钩子带 errors = ()。",
+          "errors": [
+            "TypeError：column 不是 str",
+            "ValueError：column 不过 re.fullmatch(r'[A-Za-z_][A-Za-z0-9_]*')（含 'created_at\\n'）"
+          ],
+          "signature": "make_accept(column='created_at') -> accept(op, ctx, payload) -> dict",
+          "symbol": "make_accept"
+        },
+        {
+          "behavior": "slots.add('accept', make_accept(column))，再 slots.register_immutable(column)。",
+          "errors": [
+            "TypeError / ValueError：column 先校验",
+            "AttributeError：slots 缺 add / register_immutable"
+          ],
+          "signature": "install(slots, column='created_at') -> None",
+          "symbol": "install"
+        },
+        {
+          "behavior": "常量。",
+          "errors": [],
+          "signature": "BLOCK_NAME = 'stamp'；BLOCK_VERSION = 1",
+          "symbol": "BLOCK_NAME / BLOCK_VERSION"
+        }
+      ],
+      "kind": "component",
+      "name": "stamp",
+      "owned_tables": [],
+      "runtime_requires": [],
+      "source": "components/stamp/1/CONTRACT.md",
+      "summary": "时间戳组件：create 时把指定列填为 ctx.now，该列创建后不可改。",
+      "usage": {
+        "contract_json": "项目 CONTRACT.json 顶层 lib 加 {\"block\": \"stamp\", \"version\": 1}；模块 uses 的 ref 写 lib:stamp@1.<符号>，signature/behavior/errors 照抄本条 interface",
+        "copy": "cp -r components/stamp/1/stamp <包>/_lib/stamp",
+        "forbidden": "不得修改 _lib/stamp/ 下任何文件；需要改动请出新版本",
+        "import": "from <包>._lib.stamp import make_accept, install",
+        "requires": [
+          "<包>/_lib/__init__.py（可为空文件）"
+        ],
+        "target_dir": "<包>/_lib/stamp/"
+      },
+      "version": 1
+    },
+    {
+      "depends": [],
+      "exclusive_patterns": [],
+      "files": {
+        "rename_fields/__init__.py": "fc0f5748836be5db5686af79c1d460922b92955ea47b7f22e9d077768a7de2b6"
+      },
+      "interface": [
+        {
+          "behavior": "返回新 dict，不改入参；外部键 start→列名 start，end→列名 end；只改出现的键，不补键；其他键原样。外部键与其内部列名同时出现且二者不同名 → RenameConflictError；内部列名与自身外部键同名时该键透传。accept.errors == (RenameConflictError,)。",
+          "errors": [
+            "RenameConflictError（INVALID_INPUT/400）：外部键与内部列名同时出现",
+            "TypeError：start/end 不是 str",
+            "ValueError：不过 re.fullmatch(r'[A-Za-z_][A-Za-z0-9_]*')；start == end；内部列名等于另一个外部键"
+          ],
+          "signature": "make_accept(start='start_ts', end='end_ts') -> accept(op, ctx, payload)",
+          "symbol": "make_accept"
+        },
+        {
+          "behavior": "row 可为 sqlite3.Row 或 Mapping，返回新 dict：内部列 start→'start'，end→'end'，其余键原样；row 无该列则不产生外部键；原内部键不再出现；同名时原样保留。present.errors == ()。",
+          "errors": [
+            "TypeError / ValueError：同 make_accept（工厂时）"
+          ],
+          "signature": "make_present(start='start_ts', end='end_ts') -> present(ctx, row)",
+          "symbol": "make_present"
+        },
+        {
+          "behavior": "slots.add('accept', …) 再 slots.add('present', …)；不登记不可改列。",
+          "errors": [
+            "AttributeError：slots 缺 add",
+            "TypeError / ValueError：同工厂"
+          ],
+          "signature": "install(slots, start='start_ts', end='end_ts')",
+          "symbol": "install"
+        },
+        {
+          "behavior": "code='INVALID_INPUT'，http_status=400，message 缺省为非空说明文字；鸭子类型，不继承基座类。",
+          "errors": [],
+          "signature": "RenameConflictError(message=None)",
+          "symbol": "RenameConflictError"
+        },
+        {
+          "behavior": "常量。",
+          "errors": [],
+          "signature": "BLOCK_NAME = 'rename_fields'；BLOCK_VERSION = 1",
+          "symbol": "BLOCK_NAME / BLOCK_VERSION"
+        }
+      ],
+      "kind": "component",
+      "name": "rename_fields",
+      "owned_tables": [],
+      "runtime_requires": [],
+      "source": "components/rename_fields/1/CONTRACT.md",
+      "summary": "字段改名组件：对外字段名 start/end 与库内列名（默认 start_ts/end_ts）互换，accept 外部键→列名，present 列名→外部键。",
+      "usage": {
+        "contract_json": "项目 CONTRACT.json 顶层 lib 加 {\"block\": \"rename_fields\", \"version\": 1}；模块 uses 的 ref 写 lib:rename_fields@1.<符号>，signature/behavior/errors 照抄本条 interface",
+        "copy": "cp -r components/rename_fields/1/rename_fields <包>/_lib/rename_fields",
+        "forbidden": "不得修改 _lib/rename_fields/ 下任何文件；需要改动请出新版本",
+        "import": "from <包>._lib.rename_fields import make_accept, make_present, install, RenameConflictError",
+        "requires": [
+          "<包>/_lib/__init__.py（可为空文件）"
+        ],
+        "target_dir": "<包>/_lib/rename_fields/"
+      },
+      "version": 1
+    },
+    {
+      "depends": [],
+      "exclusive_patterns": [],
+      "files": {
+        "interval_rules/__init__.py": "bf77d40c0e4cdff16f2ad409add89c9349adc28187466366865513d9da4f1b35"
+      },
+      "interface": [
+        {
+          "behavior": "op 非 create/update 原样返回；update 且 data 不含 start、end、overlap_by 列原样返回；update 需检查而 ctx.current 为 None → RuntimeError；缺端时 update 取 ctx.current，create 缺 start/end 则跳过区间规则。检查顺序：not_past（start < ctx.now 违反）→ 区间非空（end>start）→ aligned（start、end 都 % aligned == 0）→ max_span（end-start <= max_span）→ no_overlap（半开区间，ctx.conn 上只读 SELECT，update 排除自身 id_col，分组值 None 按 IS ? 比较）。只读 ctx.conn，不写、不开事务、不读系统时钟；通过原样返回 data。钩子带 errors = (InvalidIntervalError, NotPastError, NotAlignedError, SpanTooLongError, OverlapError)。",
+          "errors": [
+            "InvalidIntervalError（INVALID_INTERVAL/400）",
+            "NotPastError（IN_THE_PAST/400）",
+            "NotAlignedError（NOT_ALIGNED/400）",
+            "SpanTooLongError（SPAN_TOO_LONG/400）",
+            "OverlapError（OVERLAP/409）",
+            "RuntimeError：update 需检查但 ctx.current 为 None",
+            "TypeError（工厂时）：table/start/end/id_col/overlap_by 元素非 str；overlap_by 非 tuple/list；aligned/max_span 是 bool 或非 int",
+            "ValueError（工厂时）：名称不过 re.fullmatch(r'[A-Za-z_][A-Za-z0-9_]*')；aligned/max_span 是 int 但 <= 0"
+          ],
+          "signature": "make_before_write(table, *, start='start_ts', end='end_ts', id_col='id', no_overlap=False, overlap_by=(), aligned=None, max_span=None, not_past=False) -> before_write(op, ctx, data) -> dict",
+          "symbol": "make_before_write"
+        },
+        {
+          "behavior": "slots.add('before_write', make_before_write(table, **rules))；不登记不可改列。",
+          "errors": [
+            "AttributeError：slots 缺 add",
+            "TypeError / ValueError：同 make_before_write"
+          ],
+          "signature": "install(slots, table, **rules) -> None",
+          "symbol": "install"
+        },
+        {
+          "behavior": "五个互不继承共用基类的异常，类属性 code/http_status：INVALID_INTERVAL 400、IN_THE_PAST 400、NOT_ALIGNED 400、SPAN_TOO_LONG 400、OVERLAP 409。",
+          "errors": [],
+          "signature": "class X(Exception)；__init__(message=None) 设 self.message",
+          "symbol": "InvalidIntervalError / NotPastError / NotAlignedError / SpanTooLongError / OverlapError"
+        },
+        {
+          "behavior": "常量。",
+          "errors": [],
+          "signature": "BLOCK_NAME = 'interval_rules'；BLOCK_VERSION = 1",
+          "symbol": "BLOCK_NAME / BLOCK_VERSION"
+        }
+      ],
+      "kind": "component",
+      "name": "interval_rules",
+      "owned_tables": [],
+      "runtime_requires": [],
+      "source": "components/interval_rules/1/CONTRACT.md",
+      "summary": "时间区间 [start, end) 规则的 before_write 钩子工厂：no_overlap / aligned / max_span / not_past。",
+      "usage": {
+        "contract_json": "项目 CONTRACT.json 顶层 lib 加 {\"block\": \"interval_rules\", \"version\": 1}；模块 uses 的 ref 写 lib:interval_rules@1.<符号>，signature/behavior/errors 照抄本条 interface",
+        "copy": "cp -r components/interval_rules/1/interval_rules <包>/_lib/interval_rules",
+        "forbidden": "不得修改 _lib/interval_rules/ 下任何文件；需要改动请出新版本",
+        "import": "from <包>._lib.interval_rules import make_before_write, install",
+        "requires": [
+          "<包>/_lib/__init__.py（可为空文件）"
+        ],
+        "target_dir": "<包>/_lib/interval_rules/"
+      },
+      "version": 1
+    },
+    {
+      "attrs": {},
+      "compat": [],
+      "files": [
+        "login_required/__init__.py"
+      ],
+      "interface": [
+        "make_guard",
+        "install",
+        "UnauthenticatedError",
+        "BLOCK_NAME",
+        "BLOCK_VERSION"
+      ],
+      "kind": "component",
+      "name": "login_required",
+      "replaces": null,
+      "requires_base": {
+        "slots_api": 2,
+        "symbols": []
+      },
+      "schema": 2,
+      "tests": [
+        "tests/test_contract.py"
+      ],
+      "version": 1
+    },
+    {
+      "attrs": {
+        "owned_tables": [],
+        "requires_columns": [
+          {
+            "access": "write",
+            "name": "user_id",
+            "required": true,
+            "type": "整数"
+          }
+        ],
+        "requires_context": [
+          "user.id"
+        ]
+      },
+      "compat": [],
+      "files": [
+        "owner_scope/__init__.py"
+      ],
+      "interface": [
+        "make_scope",
+        "make_accept",
+        "install",
+        "BLOCK_NAME",
+        "BLOCK_VERSION"
+      ],
+      "kind": "component",
+      "name": "owner_scope",
+      "replaces": "owner_scope@1",
+      "requires_base": {
+        "slots_api": 2,
+        "symbols": []
+      },
+      "schema": 2,
+      "tests": [
+        "tests/test_contract.py"
+      ],
+      "version": 2
+    },
+    {
+      "attrs": {
+        "owned_tables": [],
+        "requires_columns": [
+          {
+            "access": "write",
+            "name": "created_at",
+            "required": true,
+            "type": "整数"
+          }
+        ],
+        "requires_context": []
+      },
+      "compat": [],
+      "files": [
+        "stamp/__init__.py"
+      ],
+      "interface": [
+        "make_accept",
+        "install"
+      ],
+      "kind": "component",
+      "name": "stamp",
+      "replaces": "stamp@1",
+      "requires_base": {
+        "slots_api": 2,
+        "symbols": []
+      },
+      "schema": 2,
+      "tests": [
+        "tests/test_contract.py"
+      ],
+      "version": 2
+    }
+  ],
+  "catalog_version": 1,
+  "frozen": true,
+  "note": "组件库总目录，信任根。整数版本，同版本内容不可覆盖，修复发新版本。files 的键相对块目录（components/<块>/<版本>/），复制进项目后对应 <包>/_lib/<块>/<去掉首段的路径>。由 data/tmp/complib/lib_check.py 使用。"
+}

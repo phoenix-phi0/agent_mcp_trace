@@ -1,0 +1,263 @@
+{
+  "assembled_roots": {
+    "reason": null,
+    "roots": [
+      {
+        "delivered_part_ids": [
+          "auth_core@1",
+          "flask_accounts@2",
+          "flask_app@1",
+          "flask_auth_cookie@1",
+          "login_required@1",
+          "owner_scope@2",
+          "sqlite_store@1",
+          "stamp@2"
+        ],
+        "root_rev_id": "M000012-3",
+        "rule": {
+          "as_of": null,
+          "baseline_seq": null,
+          "mode": "snapshot"
+        },
+        "snapshot": [
+          {
+            "master_id": "M000001",
+            "path": [
+              {
+                "link_id": "L1",
+                "position": "sqlite_store@1"
+              }
+            ],
+            "rev_id": "M000001-1"
+          },
+          {
+            "master_id": "M000002",
+            "path": [
+              {
+                "link_id": "L2",
+                "position": "auth_core@1"
+              }
+            ],
+            "rev_id": "M000002-1"
+          },
+          {
+            "master_id": "M000003",
+            "path": [
+              {
+                "link_id": "L3",
+                "position": "flask_auth_cookie@1"
+              }
+            ],
+            "rev_id": "M000003-1"
+          },
+          {
+            "master_id": "M000004",
+            "path": [
+              {
+                "link_id": "L4",
+                "position": "flask_app@1"
+              }
+            ],
+            "rev_id": "M000004-1"
+          },
+          {
+            "master_id": "M000001",
+            "path": [
+              {
+                "link_id": "L4",
+                "position": "flask_app@1"
+              },
+              {
+                "link_id": "L1",
+                "position": "10"
+              }
+            ],
+            "rev_id": "M000001-1"
+          },
+          {
+            "master_id": "M000006",
+            "path": [
+              {
+                "link_id": "L5",
+                "position": "flask_accounts@2"
+              }
+            ],
+            "rev_id": "M000006-1"
+          },
+          {
+            "master_id": "M000001",
+            "path": [
+              {
+                "link_id": "L5",
+                "position": "flask_accounts@2"
+              },
+              {
+                "link_id": "L1",
+                "position": "10"
+              }
+            ],
+            "rev_id": "M000001-1"
+          },
+          {
+            "master_id": "M000002",
+            "path": [
+              {
+                "link_id": "L5",
+                "position": "flask_accounts@2"
+              },
+              {
+                "link_id": "L2",
+                "position": "20"
+              }
+            ],
+            "rev_id": "M000002-1"
+          },
+          {
+            "master_id": "M000003",
+            "path": [
+              {
+                "link_id": "L5",
+                "position": "flask_accounts@2"
+              },
+              {
+                "link_id": "L3",
+                "position": "30"
+              }
+            ],
+            "rev_id": "M000003-1"
+          },
+          {
+            "master_id": "M000004",
+            "path": [
+              {
+                "link_id": "L5",
+                "position": "flask_accounts@2"
+              },
+              {
+                "link_id": "L4",
+                "position": "40"
+              }
+            ],
+            "rev_id": "M000004-1"
+          },
+          {
+            "master_id": "M000001",
+            "path": [
+              {
+                "link_id": "L5",
+                "position": "flask_accounts@2"
+              },
+              {
+                "link_id": "L4",
+                "position": "40"
+              },
+              {
+                "link_id": "L1",
+                "position": "10"
+              }
+            ],
+            "rev_id": "M000001-1"
+          },
+          {
+            "master_id": "M000014",
+            "path": [
+              {
+                "link_id": "L6",
+                "position": "stamp@2"
+              }
+            ],
+            "rev_id": "M000014-1"
+          },
+          {
+            "master_id": "M000013",
+            "path": [
+              {
+                "link_id": "L7",
+                "position": "owner_scope@2"
+              }
+            ],
+            "rev_id": "M000013-1"
+          },
+          {
+            "master_id": "M000011",
+            "path": [
+              {
+                "link_id": "L8",
+                "position": "login_required@1"
+              }
+            ],
+            "rev_id": "M000011-1"
+          }
+        ]
+      }
+    ],
+    "status": "valid"
+  },
+  "catalog_prefix_len": 13,
+  "parts": {
+    "auth_core@1": {
+      "added_rev": 7,
+      "entry_sha": "c3871548699485dfd998bd29776068f83b70a1024cd7852db3f682b204630daf",
+      "files": {
+        "auth_core/1/auth_core/__init__.py": "d52d530e4d6fad7d548048dfa5573101444f2d047628913248dbabd147835bb5"
+      }
+    },
+    "flask_accounts@2": {
+      "added_rev": 7,
+      "entry_sha": "d1e50cec1216dd1577ddc26558ce2f8aafe89ffbc58da5e415eac4cfeb1706f9",
+      "files": {
+        "flask_accounts/2/flask_accounts/BLOCK.json": "bc80e0f6110ad476742b815d0c4af0364d3ea6f37a1547a9f80fc420d76c3faf",
+        "flask_accounts/2/flask_accounts/__init__.py": "a2aa17358423b35c57aafc526ca983a1dbf05794e28cc8661b634c35ec0bc58b",
+        "flask_accounts/2/flask_accounts/templates/login.html": "de3cf7d8f0c84da3bd4ce54c4d76da2c3fdde47dba97c28c90182ca12ec367d1",
+        "flask_accounts/2/flask_accounts/templates/register.html": "6fa457670c7ac53bd097adaf62c9707620016d60c3c0e59616b70c2aad98f1da",
+        "flask_accounts/2/flask_accounts/testing.py": "ab4b65ef82ddc7e298320f55e175f459e463f8460e7f35b44580cbef37e488bf"
+      }
+    },
+    "flask_app@1": {
+      "added_rev": 7,
+      "entry_sha": "fa25250e01e64d11e00ff49eb0a3ca578dfc0ab141b7d76f45a8eae19409af67",
+      "files": {
+        "flask_app/1/flask_app/BLOCK.json": "272ec8b491b888d8f2ebe2d29189bfb59a99782165a4db31adb439fdac31da3b",
+        "flask_app/1/flask_app/__init__.py": "6393114e4e574ccc4a01e5e405d4d1ef488f9fdbb93f168a6b53f2f91549f8fe",
+        "flask_app/1/flask_app/templates/error.html": "ce684aeefbbd32ed8115e568fa7a07d1e001c64b580d8bf4e5e61334545605ab",
+        "flask_app/1/flask_app/testing.py": "6624dfc60d5b25b9eb7c2018389de1af6dfed1438b11c746fe1984e4f8a5abcd"
+      }
+    },
+    "flask_auth_cookie@1": {
+      "added_rev": 7,
+      "entry_sha": "a5226a7638474679f61724dc926f99038ab42448146dc1361ddabc3b792ae7c4",
+      "files": {
+        "flask_auth_cookie/1/flask_auth_cookie/__init__.py": "e5367911531a45bdfb490bf1089d7805bd1e2decad5f59e23272ea0d967d819b"
+      }
+    },
+    "login_required@1": {
+      "added_rev": 7,
+      "entry_sha": "e4d59929df639178e0c38443ecb019bb956f4a83b842ac2cf4d038246519551b",
+      "files": {
+        "login_required/__init__.py": "2957c4fe84147ae9b6bc585b53cf391777dc70e7bc606a6dcf3dc652060f6187"
+      }
+    },
+    "owner_scope@2": {
+      "added_rev": 7,
+      "entry_sha": "c57668bd5b650a3fcbecdc1ee0a14f7dfd1cf1da00fc1725fa61ef8c29195794",
+      "files": {
+        "owner_scope/__init__.py": "014ee15ee012879e4adc856e36939f453f408c9bd08aefe2db10eebdfbccd091"
+      }
+    },
+    "sqlite_store@1": {
+      "added_rev": 7,
+      "entry_sha": "7296ff0b2ad08ff1f399cb421e6a744b70f40d044860bb4f8e62f86a39767659",
+      "files": {
+        "sqlite_store/1/sqlite_store/__init__.py": "aa0f5d434ed4dc491b27a280d21fafd2157c8ba0d807cef21d266dc285e0ba54"
+      }
+    },
+    "stamp@2": {
+      "added_rev": 7,
+      "entry_sha": "2b1b035406e245e4f0f74dfe3981eb36414d6124c899004ad8943a2fc62566ed",
+      "files": {
+        "stamp/__init__.py": "2af25e82b30c90f3ea21fb85557e2d6800cf1cede260857adf1919ef0fde7dd3"
+      }
+    }
+  },
+  "schema": 1
+}

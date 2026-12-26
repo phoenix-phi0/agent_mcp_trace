@@ -1,0 +1,88 @@
+# 零件制作流程：照已经定下的约定一件一件做零件；约定由 part_design_workflow.wf 设计，这里不改约定。
+# 顺序：新建先 run_part_new.zs 再 run_part_make.zs，加零件先 run_part_add.zs 再 run_part_make.zs
+# 取要做的件（定稿 PLAN.json 的 make：最近一次设计写全的件，按顺序；计划中的件不做）→ 已经留了零件包的件跳过，所以做到一半停了再跑一次就接着做
+# → 一件一个任务：生成声明和骨架 → 工程师写实现和合同测试 → 重新生成声明 → 本件测试 → 门禁
+#   → 单件 QA → 留下零件包和 ECR 素材。测试、门禁没过和 QA 判需修改都退回工程师，各最多 3 次
+# 工程师和 QA 只拿自己这一件的条目。工程师报告约定有问题，架构师补充说明、记进 contract_notes；约定不改，做完的件不返工
+# 零件包在 work/{project}/parts/<件>/：<件>/ 代码、tests/、declaration.json、search_trace.json、ecr_request.json。
+# 不登记、不写组件库，不做集成和装配：先做零件后做基座，装配验证归基座设计
+# 入口脚本要设：project spec complib base（约定里的 architecture）contract_notes（约定里原有的裁决）
+# 可选：engineer = 写零件的卡（默认 ENGINEER）；part_qa = 单件 QA 的卡（默认 QA_ENGINEER）
+要做的条目
+    指令 part_lookup project=work/{project} complib={complib}
+    记录 todo
+如果 todo.状态 == 失败
+    标记:取条目失败_停下交人
+    跳转 取条目失败_停下交人 最大 1
+遍历 module 于 todo.data.make
+    如果 module.kind == part 且 module.packaged == 否
+        清空 defects
+        清空 part_notes
+        # 以前的裁决里和这一件有关的才给工程师和 QA
+        遍历 note 于 contract_notes
+            遍历 ruling 于 note.decisions
+                遍历 affected 于 ruling.affected_parts
+                    如果 {affected} == {module.name}
+                        存储 part_notes ruling
+        单件查重
+            指令 part_lookup project=work/{project} part={module.name} complib={complib}
+            记录 found
+        生成声明和骨架
+            指令 part_declare project=work/{project} part={module.name} spec={spec} complib={complib}
+            记录 declared
+        如果 found.状态 == 失败 或 declared.状态 == 失败
+            标记:生成失败_停下交人
+            跳转 生成失败_停下交人 最大 1
+        标记:w
+        零件实现
+            任务 做一个零件：{module.name}。参考文本 current_part 是它的接口和要求，以这里为准；notes 是架构师对这一件的补充说明；defects 是上一轮没过的地方（空列表就是第一次做），有就逐条改掉。只看、只写 parts/{module.name}/ 这个目录，不看别的零件，也不看 PLAN.json 和 CONTRACT.json。目录里 declaration.json、{module.name}/__init__.py、{module.name}/_links.py 由指令生成，不要改；你写两样：1 {module.name}/impl.py：骨架已经放好，函数名、参数和默认值不要动，把职责写的全部做出来；要用的别的零件的函数和异常都从 ._links 导入；表名、列名从参数取，不写死；不开关事务，写入只用传进来的连接；2 tests/ 下的合同测试（test_ 开头的文件）：current_part 的 tests 每条要点至少一个测试，断言具体的返回值、写进库里的内容或抛出的异常，实现改坏了它要能失败；provides 和 hooks 的返回和出错也要测到。测试不依赖基座和别的零件：包用 import {module.name} 导入；uses 里的零件按签名写替身模块，在 tests/conftest.py 里先放进 sys.modules；要数据库就用内存里的 sqlite3。在 parts/{module.name} 目录下跑 python -m pytest tests。测试按 current_part 写，不要照着代码现有的行为写，也不要为了通过放宽断言。约定有缺漏、冲突或写不通就写进 need_architect，这次先按现有的约定做，不要自己改接口
+            角色 {engineer 或 ENGINEER}
+            文本 current_part=found.data.part notes=part_notes defects
+            格式 implementation
+            记录 task_result
+        如果 task_result.need_architect != []
+            约定确认
+                任务 约定确认：工程师做零件 {module.name} 时报告了和约定有关的问题，见参考文本的 issues（冲突、缺漏、写不通）。约定已经定稿，不改；已经做完的零件不返工。逐条处理：约定没问题就判按原约定，写清工程师该怎么改回去；约定没写到、没写清就补充说明；约定本身有问题就判记录待定，写清问题交人决定，这次照现有的约定做。detail 写出工程师接下来以什么为准，affected_parts 写出和哪些零件有关。参考文本里还有这个零件的条目、已经定下的整套约定 base 和之前的裁决（contract_notes）
+                角色 ARCHITECT
+                文本 issues=task_result.need_architect current_part=found.data.part base contract_notes
+                格式 part_ruling
+                记录 contract_fix
+            存储 contract_notes module=module.name decisions=contract_fix.decisions
+            遍历 ruling 于 contract_fix.decisions
+                存储 part_notes ruling
+        清空 defects
+        重新生成声明
+            指令 part_declare project=work/{project} part={module.name} spec={spec} complib={complib}
+            记录 redeclared
+        本件测试
+            指令 dir_test dir={declared.data.dir} path=tests
+            记录 tested
+        零件门禁
+            指令 part_gate project=work/{project} part={module.name} spec={spec} complib={complib}
+            记录 gate
+        如果 gate.状态 == 失败 且 gate.exit_code != 1
+            标记:门禁跑不了_停下交人
+            跳转 门禁跑不了_停下交人 最大 1
+        如果 redeclared.状态 == 失败
+            存储 defects declare=redeclared.结果
+        如果 tested.状态 == 失败
+            存储 defects tests=tested.结果
+        如果 gate.状态 == 失败
+            存储 defects gate=gate.结果
+        如果 {defects} 不为空
+            跳转 w 最大 3
+        单件QA
+            任务 单件 QA：检查零件 {module.name} 要求的内容做完没有。参考文本 current_part 是它的接口和要求，notes 是架构师对这一件的补充说明（和 current_part 有出入时以 notes 为准）。只看 parts/{module.name}/ 这个目录，不看别的零件，也不看 PLAN.json 和 CONTRACT.json。声明、本件测试和门禁已经由指令跑过，不用重复。逐项核对：1 职责里的每条规则和边界情况，impl.py 里都做了；2 provides 和 hooks 的每个函数，返回和出错跟要求一致；3 current_part 的 tests 每条要点都有对应的测试，而且有真断言：断言了具体的结果，不是只跑一遍、只断言不为空或断言替身自己；4 核对测试能失败：每条要点写出实现改坏成什么样时这条断言会失败，怎么改坏都能过的不算；5 没有跳过的测试。只检查要求的内容做完没有，不提新要求；和别的零件、基座能不能装到一起不在这里检查。有一项不满足或未验证，decide 就判需修改，task 写成工程师能照做的修改要求
+            角色 {part_qa 或 QA_ENGINEER}
+            文本 current_part=found.data.part notes=part_notes
+            格式 part_qa
+            记录 qa
+        如果 qa.decide == 需修改
+            存储 defects qa=qa.task deviations=qa.deviations
+            跳转 w 最大 3
+        留零件包
+            指令 part_gate project=work/{project} part={module.name} spec={spec} complib={complib} review={qa}
+            记录 package
+        如果 package.状态 == 失败
+            标记:零件包没留下_停下交人
+            跳转 零件包没留下_停下交人 最大 1

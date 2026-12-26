@@ -1,0 +1,19 @@
+{
+  "model": "cli:agy/gemini-4-carbon",
+  "cost": 4,
+  "description": "架构师（Gemini 4 Carbon，经 Antigravity CLI，中等思考强度，走 Google 订阅、不占 Claude 额度）。和 ARCHITECT_PB 同一份 SOUL 和技能（照它复制，改那边要一起改），即 ARCHITECT 加 skills/method.md 的六步设计方法。换上用 roles={\"ARCHITECT\": \"ARCHITECT_PB_GEMINI\"}，也可以进评审会。",
+  "tools": [],
+  "packages": [],
+  "skills": [
+    "skills/method.md",
+    "skills/contract.md",
+    "skills/cost_assignment.md",
+    "skills/refactor.md",
+    "skills/architecture.md",
+    "skills/change.md"
+  ],
+  "max_tool_rounds": 3,
+  "timeout": 1800,
+  "effort": "medium",
+  "category": "架构"
+}
